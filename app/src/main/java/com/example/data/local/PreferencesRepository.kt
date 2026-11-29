@@ -6,12 +6,15 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.AlertSeverity
+import com.example.data.model.AppThemePreset
 import com.example.data.model.HapticIntensity
+import com.example.data.model.PanelShapeStyle
 import com.example.data.model.RadarOverlayLayer
 import com.example.data.model.StormPhenomenon
 import com.example.data.model.UserPreferences
@@ -38,6 +41,9 @@ class PreferencesRepository(private val context: Context) {
         val SAVED_LON = doublePreferencesKey("saved_lon")
         val SAVED_LOCATION_NAME = stringPreferencesKey("saved_location_name")
         val RADAR_LAYER = stringPreferencesKey("preferred_radar_layer")
+        val THEME_PRESET = stringPreferencesKey("theme_preset")
+        val PANEL_SHAPE = stringPreferencesKey("panel_shape")
+        val PANEL_OPACITY = floatPreferencesKey("panel_opacity")
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.strmchsrDataStore.data.map { prefs ->
@@ -62,6 +68,16 @@ class PreferencesRepository(private val context: Context) {
             runCatching { RadarOverlayLayer.valueOf(it) }.getOrNull()
         } ?: RadarOverlayLayer.NEXRAD_NOAA
 
+        val themePreset = prefs[Keys.THEME_PRESET]?.let {
+            runCatching { AppThemePreset.valueOf(it) }.getOrNull()
+        } ?: AppThemePreset.FIELD_CHASER
+
+        val panelShape = prefs[Keys.PANEL_SHAPE]?.let {
+            runCatching { PanelShapeStyle.valueOf(it) }.getOrNull()
+        } ?: PanelShapeStyle.CUT_CORNER
+
+        val panelOpacity = (prefs[Keys.PANEL_OPACITY] ?: 0.58f).coerceIn(0.15f, 0.92f)
+
         UserPreferences(
             trackedPhenomena = phenomena,
             minAlertSeverity = severity,
@@ -74,7 +90,10 @@ class PreferencesRepository(private val context: Context) {
             savedLat = prefs[Keys.SAVED_LAT] ?: 35.2226,
             savedLon = prefs[Keys.SAVED_LON] ?: -97.4395,
             savedLocationName = prefs[Keys.SAVED_LOCATION_NAME] ?: "Norman, OK",
-            preferredRadarLayer = radarLayer
+            preferredRadarLayer = radarLayer,
+            themePreset = themePreset,
+            panelShape = panelShape,
+            panelOpacity = panelOpacity
         )
     }
 
@@ -132,5 +151,17 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setPreferredRadarLayer(layer: RadarOverlayLayer) {
         context.strmchsrDataStore.edit { it[Keys.RADAR_LAYER] = layer.name }
+    }
+
+    suspend fun setThemePreset(preset: AppThemePreset) {
+        context.strmchsrDataStore.edit { it[Keys.THEME_PRESET] = preset.name }
+    }
+
+    suspend fun setPanelShape(shape: PanelShapeStyle) {
+        context.strmchsrDataStore.edit { it[Keys.PANEL_SHAPE] = shape.name }
+    }
+
+    suspend fun setPanelOpacity(opacity: Float) {
+        context.strmchsrDataStore.edit { it[Keys.PANEL_OPACITY] = opacity.coerceIn(0.15f, 0.92f) }
     }
 }

@@ -8,6 +8,7 @@ import com.example.data.local.OfflineTileManager
 import com.example.data.local.PreferencesRepository
 import com.example.data.local.StrmchsrDatabase
 import com.example.data.model.AlertSeverity
+import com.example.data.model.AppThemePreset
 import com.example.data.model.AtmosphericSkyState
 import com.example.data.model.AtmosphericTelemetry
 import com.example.data.model.CitySearchResult
@@ -15,6 +16,7 @@ import com.example.data.model.GeoMath
 import com.example.data.model.HapticIntensity
 import com.example.data.model.NoaaRadioStation
 import com.example.data.model.OfflineRegionSummary
+import com.example.data.model.PanelShapeStyle
 import com.example.data.model.RadarFrame
 import com.example.data.model.RadarOverlayLayer
 import com.example.data.model.StormAlert
@@ -585,6 +587,20 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
             prefsRepository.setOfflineModeOnly(enabled)
             refreshTelemetry()
         }
+    }
+
+    fun setThemePreset(preset: AppThemePreset) {
+        triggerTickHaptic()
+        viewModelScope.launch { prefsRepository.setThemePreset(preset) }
+    }
+
+    fun setPanelShape(shape: PanelShapeStyle) {
+        triggerTickHaptic()
+        viewModelScope.launch { prefsRepository.setPanelShape(shape) }
+    }
+
+    fun setPanelOpacity(opacity: Float) {
+        viewModelScope.launch { prefsRepository.setPanelOpacity(opacity) }
     }
 
     fun triggerTestTornadoHaptic() {

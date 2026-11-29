@@ -11,13 +11,11 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -26,6 +24,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -38,48 +38,93 @@ import com.example.data.model.AlertSeverity
 import com.example.data.model.StormPhenomenon
 import com.example.ui.theme.DopplerCyan
 import com.example.ui.theme.FrostWhite
-import com.example.ui.theme.GlassBaseDark
-import com.example.ui.theme.GlassBorderHighlight
-import com.example.ui.theme.GlassBorderSubtle
 import com.example.ui.theme.HailEmerald
 import com.example.ui.theme.IceBlue
+import com.example.ui.theme.LocalGlassStyle
 import com.example.ui.theme.MesocycloneViolet
 import com.example.ui.theme.MistSilver
 import com.example.ui.theme.SupercellAmber
 import com.example.ui.theme.TornadoCrimson
 
 /**
- * Translucent architectural glass pane with top-left specular refraction rim
- * and contrast-calibrated inner tint so the live atmosphere breathes through
- * while keeping meteorological metrics ultra-sharp.
+ * Theme-adaptive translucent panel that respects the user's selected theme preset,
+ * panel shape (Chamfered, Sharp Box, Rounded, Deep Curve), and panel transparency
+ * so live weather always breathes through behind it.
  */
 @Composable
 fun GlassPane(
     modifier: Modifier = Modifier,
-    accentColor: Color = DopplerCyan,
+    accentColor: Color? = null,
     elevated: Boolean = false,
     cornerRadius: Dp = 22.dp,
     contentPadding: Dp = 16.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape: Shape = RoundedCornerShape(cornerRadius)
-    val baseFill = if (elevated) Color(0xB80E1E31) else GlassBaseDark
+    val style = LocalGlassStyle.current
+    val resolvedAccent = accentColor ?: style.primaryAccent
+    val scale = (cornerRadius.value / 22f).coerceIn(0.65f, 1.25f)
+    val shape: Shape = style.panelShape(scale)
+
+    val effectiveAlpha = (style.panelOpacity + if (elevated) 0.14f else 0f).coerceIn(0.15f, 0.95f)
+    val bottomAlpha = (effectiveAlpha + 0.10f).coerceIn(0.18f, 0.96f)
+
+    val baseFill = style.panelBaseColor.copy(alpha = effectiveAlpha)
+    val bottomFill = style.panelBottomColor.copy(alpha = bottomAlpha)
+    val topTint = resolvedAccent.copy(alpha = if (elevated) 0.14f else 0.08f).compositeOver(baseFill)
+
     val fillBrush = Brush.verticalGradient(
-        colors = listOf(
-            accentColor.copy(alpha = if (elevated) 0.14f else 0.08f).compositeOver(baseFill),
-            baseFill,
-            Color(0xC4081320)
-        )
+        colors = listOf(topTint, baseFill, bottomFill)
     )
     val rimBrush = Brush.linearGradient(
         colors = listOf(
-            accentColor.copy(alpha = 0.55f),
-            GlassBorderHighlight,
-            GlassBorderSubtle,
-            Color(0x14FFFFFF)
+            resolvedAccent.copy(alpha = 0.72f),
+            style.borderHighlight,
+            style.borderSubtle,
+            resolvedAccent.copy(alpha = 0.22f)
         )
     )
+
+    val textureModifier = if (style.showRetroScanlines || style.showCornerTicks) {
+        Modifier.drawWithContent {
+            drawContent()
+            if (style.showRetroScanlines) {
+                var y = 0f
+                val step = 6.dp.toPx()
+                while (y < size.height) {
+                    drawLine(
+                        color = resolvedAccent.copy(alpha = 0.055f),
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = 1f
+                    )
+                    y += step
+                }
+            }
+            if (style.showCornerTicks) {
+                val tick = 9.dp.toPx()
+                val pad = 5.dp.toPx()
+                val tickColor = resolvedAccent.copy(alpha = 0.55f)
+                // Top-left & bottom-right instrument registration ticks
+                drawLine(tickColor, Offset(pad, pad), Offset(pad + tick, pad), strokeWidth = 2f)
+                drawLine(tickColor, Offset(pad, pad), Offset(pad, pad + tick), strokeWidth = 2f)
+                drawLine(
+                    tickColor,
+                    Offset(size.width - pad, size.height - pad),
+                    Offset(size.width - pad - tick, size.height - pad),
+                    strokeWidth = 2f
+                )
+                drawLine(
+                    tickColor,
+                    Offset(size.width - pad, size.height - pad),
+                    Offset(size.width - pad, size.height - pad - tick),
+                    strokeWidth = 2f
+                )
+            }
+        }
+    } else {
+        Modifier
+    }
 
     val clickMod = if (onClick != null) {
         Modifier
@@ -93,7 +138,8 @@ fun GlassPane(
         modifier = modifier
             .then(clickMod)
             .background(fillBrush, shape)
-            .border(width = 1.dp, brush = rimBrush, shape = shape)
+            .then(textureModifier)
+            .border(width = style.borderWidth, brush = rimBrush, shape = shape)
             .padding(contentPadding),
         content = content
     )
@@ -118,19 +164,26 @@ fun GlassFilterChip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    accentColor: Color = DopplerCyan,
+    accentColor: Color? = null,
     leadingIcon: ImageVector? = null
 ) {
-    val shape = RoundedCornerShape(14.dp)
-    val containerColor = if (selected) accentColor.copy(alpha = 0.24f) else Color(0x880B1828)
-    val borderColor = if (selected) accentColor.copy(alpha = 0.85f) else GlassBorderSubtle
+    val style = LocalGlassStyle.current
+    val resolvedAccent = accentColor ?: style.primaryAccent
+    val shape = style.chipShape()
+    val chipAlpha = (style.panelOpacity + 0.08f).coerceIn(0.24f, 0.90f)
+    val containerColor = if (selected) {
+        resolvedAccent.copy(alpha = 0.28f)
+    } else {
+        style.panelBaseColor.copy(alpha = chipAlpha)
+    }
+    val borderColor = if (selected) resolvedAccent.copy(alpha = 0.9f) else style.borderSubtle
 
     Surface(
         onClick = onClick,
         modifier = modifier.defaultMinSize(minHeight = 40.dp),
         shape = shape,
         color = containerColor,
-        border = BorderStroke(1.dp, borderColor)
+        border = BorderStroke(style.borderWidth, borderColor)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -141,7 +194,7 @@ fun GlassFilterChip(
                 Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
-                    tint = if (selected) accentColor else MistSilver,
+                    tint = if (selected) resolvedAccent else MistSilver,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -162,13 +215,15 @@ fun TelemetryMetricTile(
     value: String,
     subtitle: String,
     icon: ImageVector,
-    accentColor: Color,
+    accentColor: Color? = null,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null
 ) {
+    val style = LocalGlassStyle.current
+    val resolvedAccent = accentColor ?: style.primaryAccent
     GlassPane(
         modifier = modifier,
-        accentColor = accentColor,
+        accentColor = resolvedAccent,
         cornerRadius = 18.dp,
         contentPadding = 14.dp,
         onClick = onClick
@@ -180,7 +235,7 @@ fun TelemetryMetricTile(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = accentColor,
+                tint = resolvedAccent,
                 modifier = Modifier.size(16.dp)
             )
             Text(
@@ -204,7 +259,7 @@ fun TelemetryMetricTile(
         Text(
             text = subtitle,
             style = MaterialTheme.typography.bodySmall,
-            color = accentColor.copy(alpha = 0.92f),
+            color = resolvedAccent.copy(alpha = 0.94f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -216,12 +271,14 @@ fun SeverityBadge(
     severity: AlertSeverity,
     modifier: Modifier = Modifier
 ) {
+    val style = LocalGlassStyle.current
     val color = severityColor(severity)
+    val badgeShape = style.chipShape()
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(color.copy(alpha = 0.22f))
-            .border(1.dp, color.copy(alpha = 0.8f), RoundedCornerShape(8.dp))
+            .clip(badgeShape)
+            .background(color.copy(alpha = 0.24f))
+            .border(1.dp, color.copy(alpha = 0.85f), badgeShape)
             .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

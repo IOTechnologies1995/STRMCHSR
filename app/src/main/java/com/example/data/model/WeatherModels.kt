@@ -75,6 +75,26 @@ enum class HapticIntensity(val label: String, val multiplier: Float) {
     STORM_ALERT("Storm Pulse", 1.0f)
 }
 
+enum class AppThemePreset(
+    val displayName: String,
+    val tagline: String
+) {
+    RETRO_CRT("Retro Radar CRT", "Classic phosphor green NEXRAD console"),
+    FIELD_CHASER("Field Chaser", "Rugged amber & gunmetal cockpit gauges"),
+    CLASSIC_BROADCAST("Classic '90s", "Warm cobalt & gold weather broadcast"),
+    NIGHT_VISION("Night Intercept", "Dark-adapted crimson night chase deck"),
+    STORM_GLASS("Storm Glass", "Sleek translucent cyan glass panes")
+}
+
+enum class PanelShapeStyle(
+    val displayName: String
+) {
+    CUT_CORNER("Chamfered"),
+    SHARP("Sharp Box"),
+    ROUNDED("Rounded"),
+    SOFT_PILL("Deep Curve")
+}
+
 data class GeoPoint(val lat: Double, val lon: Double)
 
 data class HourlyForecastPoint(
@@ -210,7 +230,10 @@ data class UserPreferences(
     val savedLat: Double = 35.2226,
     val savedLon: Double = -97.4395,
     val savedLocationName: String = "Norman, OK",
-    val preferredRadarLayer: RadarOverlayLayer = RadarOverlayLayer.NEXRAD_NOAA
+    val preferredRadarLayer: RadarOverlayLayer = RadarOverlayLayer.NEXRAD_NOAA,
+    val themePreset: AppThemePreset = AppThemePreset.FIELD_CHASER,
+    val panelShape: PanelShapeStyle = PanelShapeStyle.CUT_CORNER,
+    val panelOpacity: Float = 0.58f
 )
 
 object GeoMath {

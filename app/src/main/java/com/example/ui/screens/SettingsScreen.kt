@@ -41,9 +41,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.model.AlertSeverity
+import com.example.data.model.AppThemePreset
 import com.example.data.model.HapticIntensity
+import com.example.data.model.PanelShapeStyle
 import com.example.data.model.StormPhenomenon
 import com.example.ui.StrmchsrUiState
+import com.example.ui.components.AppearanceCustomizerPane
 import com.example.ui.components.GlassFilterChip
 import com.example.ui.components.GlassPane
 import com.example.ui.components.WeatherFormatters
@@ -54,6 +57,7 @@ import com.example.ui.theme.DopplerCyan
 import com.example.ui.theme.FrostWhite
 import com.example.ui.theme.GlassDivider
 import com.example.ui.theme.HailEmerald
+import com.example.ui.theme.LocalGlassStyle
 import com.example.ui.theme.MesocycloneViolet
 import com.example.ui.theme.MistSilver
 import com.example.ui.theme.SupercellAmber
@@ -78,9 +82,13 @@ fun SettingsScreen(
     onDownloadOfflineRegion: () -> Unit,
     onDeleteOfflineRegion: (String) -> Unit,
     onClearOfflineCache: () -> Unit,
+    onSelectTheme: (AppThemePreset) -> Unit,
+    onSelectPanelShape: (PanelShapeStyle) -> Unit,
+    onPanelOpacityChange: (Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val prefs = state.preferences
+    val style = LocalGlassStyle.current
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -96,26 +104,38 @@ fun SettingsScreen(
             // Header
             item {
                 GlassPane(
-                    accentColor = DopplerCyan,
+                    accentColor = style.primaryAccent,
                     cornerRadius = 22.dp,
                     contentPadding = 16.dp
                 ) {
                     Text(
                         text = "STRMCHSR CONFIGURATION",
                         style = MaterialTheme.typography.labelLarge,
-                        color = DopplerCyan
+                        color = style.primaryAccent
                     )
                     Text(
-                        text = "Alerts, Haptics & Offline Cache",
+                        text = "Themes, Alerts & Offline Cache",
                         style = MaterialTheme.typography.headlineMedium,
                         color = FrostWhite
                     )
                     Text(
-                        text = "Customize tracked weather events, emergency alert thresholds, haptic telemetry, and offline radar maps.",
+                        text = "Dial in your cockpit theme, panel shape, glass transparency, tracked storms, haptics, and offline radar sectors.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MistSilver
                     )
                 }
+            }
+
+            // 0. Theme, Panel Shape & Transparency Customizer
+            item {
+                AppearanceCustomizerPane(
+                    selectedTheme = prefs.themePreset,
+                    selectedShape = prefs.panelShape,
+                    panelOpacity = prefs.panelOpacity,
+                    onSelectTheme = onSelectTheme,
+                    onSelectShape = onSelectPanelShape,
+                    onOpacityChange = onPanelOpacityChange
+                )
             }
 
             // 1. Tracked Weather Events & Alert Triggers

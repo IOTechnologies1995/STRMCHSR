@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Compress
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Radio
@@ -64,10 +65,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.AlertSeverity
+import com.example.data.model.AppThemePreset
 import com.example.data.model.CitySearchResult
 import com.example.data.model.GeoMath
+import com.example.data.model.PanelShapeStyle
 import com.example.data.model.StormAlert
 import com.example.ui.StrmchsrUiState
+import com.example.ui.components.AppearanceCustomizerPane
 import com.example.ui.components.GlassPane
 import com.example.ui.components.SeverityBadge
 import com.example.ui.components.TelemetryMetricTile
@@ -81,6 +85,7 @@ import com.example.ui.theme.GlassBorderSubtle
 import com.example.ui.theme.GlassDivider
 import com.example.ui.theme.HailEmerald
 import com.example.ui.theme.IceBlue
+import com.example.ui.theme.LocalGlassStyle
 import com.example.ui.theme.MesocycloneViolet
 import com.example.ui.theme.MistSilver
 import com.example.ui.theme.SupercellAmber
@@ -101,11 +106,17 @@ fun DashboardScreen(
     onToggleRadioPlayback: () -> Unit,
     onInspectAlertOnRadar: (StormAlert) -> Unit,
     onDismissBanner: () -> Unit,
+    onSelectTheme: (AppThemePreset) -> Unit,
+    onSelectPanelShape: (PanelShapeStyle) -> Unit,
+    onPanelOpacityChange: (Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var searchExpanded by remember { mutableStateOf(false) }
+    var stylePanelExpanded by remember { mutableStateOf(false) }
     val tel = state.telemetry
     val useMetric = state.preferences.useMetric
+    val style = LocalGlassStyle.current
+    val primaryAccent = style.primaryAccent
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -118,10 +129,10 @@ fun DashboardScreen(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. Top Sector Command Bar (Location, Radar ID, GPS, Search, Refresh)
+            // 1. Top Sector Command Bar (Location, Radar ID, Style, Search, GPS, Refresh)
             item {
                 GlassPane(
-                    accentColor = DopplerCyan,
+                    accentColor = primaryAccent,
                     cornerRadius = 20.dp,
                     contentPadding = 12.dp
                 ) {
@@ -133,14 +144,14 @@ fun DashboardScreen(
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(CircleShape)
-                                .background(DopplerCyan.copy(alpha = 0.18f))
-                                .border(1.dp, DopplerCyan.copy(alpha = 0.6f), CircleShape),
+                                .background(primaryAccent.copy(alpha = 0.18f))
+                                .border(1.dp, primaryAccent.copy(alpha = 0.6f), CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.LocationOn,
                                 contentDescription = null,
-                                tint = DopplerCyan,
+                                tint = primaryAccent,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -176,7 +187,24 @@ fun DashboardScreen(
                         }
 
                         IconButton(
-                            onClick = { searchExpanded = !searchExpanded },
+                            onClick = {
+                                stylePanelExpanded = !stylePanelExpanded
+                                if (stylePanelExpanded) searchExpanded = false
+                            },
+                            modifier = Modifier.testTag("toggle_quick_style_button")
+                        ) {
+                            Icon(
+                                imageVector = if (stylePanelExpanded) Icons.Default.Close else Icons.Default.Palette,
+                                contentDescription = "Customize theme, panel shape and transparency",
+                                tint = if (stylePanelExpanded) primaryAccent else FrostWhite
+                            )
+                        }
+
+                        IconButton(
+                            onClick = {
+                                searchExpanded = !searchExpanded
+                                if (searchExpanded) stylePanelExpanded = false
+                            },
                             modifier = Modifier.testTag("toggle_city_search_button")
                         ) {
                             Icon(
@@ -193,7 +221,7 @@ fun DashboardScreen(
                             Icon(
                                 imageVector = Icons.Default.MyLocation,
                                 contentDescription = stringResource(R.string.cd_locate_me),
-                                tint = DopplerCyan
+                                tint = primaryAccent
                             )
                         }
 
@@ -204,7 +232,7 @@ fun DashboardScreen(
                             if (state.isRefreshing) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(20.dp),
-                                    color = DopplerCyan,
+                                    color = primaryAccent,
                                     strokeWidth = 2.dp
                                 )
                             } else {
@@ -277,6 +305,21 @@ fun DashboardScreen(
                 }
             }
 
+            // Inline Live Appearance Studio (when Palette icon toggled on Dashboard)
+            if (stylePanelExpanded) {
+                item {
+                    AppearanceCustomizerPane(
+                        selectedTheme = state.preferences.themePreset,
+                        selectedShape = state.preferences.panelShape,
+                        panelOpacity = state.preferences.panelOpacity,
+                        onSelectTheme = onSelectTheme,
+                        onSelectShape = onSelectPanelShape,
+                        onOpacityChange = onPanelOpacityChange,
+                        title = "LIVE WINDOW THEME & PANEL STUDIO"
+                    )
+                }
+            }
+
             // Optional Status Banner
             if (state.statusBanner != null) {
                 item {
@@ -311,7 +354,7 @@ fun DashboardScreen(
             // 2. Hero Atmospheric Glass Window Readout (Leaves sky breathing through!)
             item {
                 GlassPane(
-                    accentColor = if (state.localAlerts.any { it.severity == AlertSeverity.EXTREME }) TornadoCrimson else DopplerCyan,
+                    accentColor = if (state.localAlerts.any { it.severity == AlertSeverity.EXTREME }) TornadoCrimson else primaryAccent,
                     elevated = false,
                     cornerRadius = 26.dp,
                     contentPadding = 20.dp
@@ -325,7 +368,7 @@ fun DashboardScreen(
                             Text(
                                 text = "STRMCHSR LIVE WINDOW",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = DopplerCyan
+                                color = primaryAccent
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
@@ -365,9 +408,9 @@ fun DashboardScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(style.chipShape())
                                     .background(threatColor.copy(alpha = 0.2f))
-                                    .border(1.dp, threatColor.copy(alpha = 0.8f), RoundedCornerShape(14.dp))
+                                    .border(style.borderWidth, threatColor.copy(alpha = 0.8f), style.chipShape())
                                     .clickable(onClick = onOpenStormCells)
                                     .padding(horizontal = 12.dp, vertical = 8.dp)
                                     .testTag("threat_status_pill")
@@ -388,9 +431,9 @@ fun DashboardScreen(
                             }
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(DopplerCyan.copy(alpha = 0.16f))
-                                    .border(1.dp, DopplerCyan.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                                    .clip(style.chipShape())
+                                    .background(primaryAccent.copy(alpha = 0.18f))
+                                    .border(style.borderWidth, primaryAccent.copy(alpha = 0.65f), style.chipShape())
                                     .clickable(onClick = onOpenRadar)
                                     .padding(horizontal = 10.dp, vertical = 7.dp)
                                     .testTag("hero_open_radar_button"),
@@ -400,7 +443,7 @@ fun DashboardScreen(
                                 Icon(
                                     imageVector = Icons.Default.Radar,
                                     contentDescription = null,
-                                    tint = DopplerCyan,
+                                    tint = primaryAccent,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
@@ -485,7 +528,7 @@ fun DashboardScreen(
             item {
                 val radio = state.radioState
                 GlassPane(
-                    accentColor = if (radio.isPlaying) HailEmerald else DopplerCyan,
+                    accentColor = if (radio.isPlaying) HailEmerald else primaryAccent,
                     cornerRadius = 18.dp,
                     contentPadding = 14.dp,
                     onClick = onOpenRadio,
@@ -498,7 +541,7 @@ fun DashboardScreen(
                         Icon(
                             imageVector = Icons.Default.Radio,
                             contentDescription = null,
-                            tint = if (radio.isPlaying) HailEmerald else DopplerCyan,
+                            tint = if (radio.isPlaying) HailEmerald else primaryAccent,
                             modifier = Modifier.size(24.dp)
                         )
                         Spacer(modifier = Modifier.width(12.dp))
@@ -506,7 +549,7 @@ fun DashboardScreen(
                             Text(
                                 text = "NOAA WEATHER RADIO • ${radio.selectedStation.callSign} (${radio.selectedStation.frequencyMhz})",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (radio.isPlaying) HailEmerald else DopplerCyan,
+                                color = if (radio.isPlaying) HailEmerald else primaryAccent,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -544,7 +587,7 @@ fun DashboardScreen(
                             value = WeatherFormatters.formatPressure(tel.pressureHpa, useMetric),
                             subtitle = WeatherFormatters.formatPressureDelta(tel.pressureDeltaHpa, useMetric),
                             icon = Icons.Default.Compress,
-                            accentColor = if (tel.pressureDeltaHpa <= -2.0) TornadoCrimson else DopplerCyan,
+                            accentColor = if (tel.pressureDeltaHpa <= -2.0) TornadoCrimson else primaryAccent,
                             modifier = Modifier.weight(1f)
                         )
                         TelemetryMetricTile(

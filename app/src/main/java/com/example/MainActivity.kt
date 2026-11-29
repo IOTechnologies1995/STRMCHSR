@@ -71,6 +71,7 @@ import com.example.ui.theme.DopplerCyan
 import com.example.ui.theme.FrostWhite
 import com.example.ui.theme.GlassBorderHighlight
 import com.example.ui.theme.GlassBorderSubtle
+import com.example.ui.theme.LocalGlassStyle
 import com.example.ui.theme.MistSilver
 import com.example.ui.theme.StrmchsrTheme
 
@@ -103,9 +104,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
         setContent {
-            StrmchsrTheme {
-                StrmchsrApp()
-            }
+            StrmchsrApp()
         }
     }
 }
@@ -115,6 +114,21 @@ fun StrmchsrApp(
     viewModel: StrmchsrViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    StrmchsrTheme(
+        themePreset = state.preferences.themePreset,
+        panelShape = state.preferences.panelShape,
+        panelOpacity = state.preferences.panelOpacity
+    ) {
+        StrmchsrAppContent(state = state, viewModel = viewModel)
+    }
+}
+
+@Composable
+private fun StrmchsrAppContent(
+    state: com.example.ui.StrmchsrUiState,
+    viewModel: StrmchsrViewModel
+) {
+    val style = LocalGlassStyle.current
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: ROUTE_DASHBOARD
@@ -165,7 +179,7 @@ fun StrmchsrApp(
             Row(modifier = Modifier.fillMaxSize()) {
                 if (useNavigationRail) {
                     NavigationRail(
-                        containerColor = Color(0xB8091524),
+                        containerColor = style.panelBaseColor.copy(alpha = (style.panelOpacity + 0.16f).coerceIn(0.35f, 0.94f)),
                         contentColor = FrostWhite,
                         modifier = Modifier
                             .fillMaxHeight()
@@ -191,9 +205,9 @@ fun StrmchsrApp(
                                     )
                                 },
                                 colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = DopplerCyan,
+                                    selectedIconColor = style.primaryAccent,
                                     selectedTextColor = FrostWhite,
-                                    indicatorColor = DopplerCyan.copy(alpha = 0.22f),
+                                    indicatorColor = style.primaryAccent.copy(alpha = 0.24f),
                                     unselectedIconColor = MistSilver,
                                     unselectedTextColor = MistSilver
                                 ),
@@ -238,7 +252,10 @@ fun StrmchsrApp(
                                     viewModel.focusAlertOnRadar(alert)
                                     navigateToTab(ROUTE_RADAR)
                                 },
-                                onDismissBanner = viewModel::dismissBanner
+                                onDismissBanner = viewModel::dismissBanner,
+                                onSelectTheme = viewModel::setThemePreset,
+                                onSelectPanelShape = viewModel::setPanelShape,
+                                onPanelOpacityChange = viewModel::setPanelOpacity
                             )
                         }
 
@@ -303,7 +320,10 @@ fun StrmchsrApp(
                                 onSetOfflineModeOnly = viewModel::setOfflineModeOnly,
                                 onDownloadOfflineRegion = viewModel::downloadCurrentRadarRegionOffline,
                                 onDeleteOfflineRegion = viewModel::deleteOfflineRegion,
-                                onClearOfflineCache = viewModel::clearAllOfflineCache
+                                onClearOfflineCache = viewModel::clearAllOfflineCache,
+                                onSelectTheme = viewModel::setThemePreset,
+                                onSelectPanelShape = viewModel::setPanelShape,
+                                onPanelOpacityChange = viewModel::setPanelOpacity
                             )
                         }
                     }
@@ -331,12 +351,17 @@ private fun GlassBottomNavBar(
     onSelectRoute: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(24.dp)
+    val style = LocalGlassStyle.current
+    val shape = style.panelShape(1f)
+    val navAlpha = (style.panelOpacity + 0.16f).coerceIn(0.28f, 0.94f)
     val bgBrush = Brush.verticalGradient(
-        colors = listOf(Color(0xD80E1F33), Color(0xEB07111D))
+        colors = listOf(
+            style.panelBaseColor.copy(alpha = navAlpha),
+            style.panelBottomColor.copy(alpha = (navAlpha + 0.06f).coerceAtMost(0.96f))
+        )
     )
     val rimBrush = Brush.linearGradient(
-        colors = listOf(GlassBorderHighlight, GlassBorderSubtle, Color(0x18FFFFFF))
+        colors = listOf(style.borderHighlight, style.borderSubtle, style.primaryAccent.copy(alpha = 0.25f))
     )
 
     Row(
@@ -344,20 +369,20 @@ private fun GlassBottomNavBar(
             .fillMaxWidth()
             .clip(shape)
             .background(bgBrush, shape)
-            .border(1.dp, rimBrush, shape)
+            .border(style.borderWidth, rimBrush, shape)
             .padding(horizontal = 6.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically
     ) {
         StrmchsrDestinations.forEach { dest ->
             val selected = currentRoute == dest.route
-            val itemShape = RoundedCornerShape(16.dp)
+            val itemShape = style.chipShape()
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 52.dp)
                     .clip(itemShape)
-                    .background(if (selected) DopplerCyan.copy(alpha = 0.22f) else Color.Transparent)
+                    .background(if (selected) style.primaryAccent.copy(alpha = 0.24f) else Color.Transparent)
                     .clickable { onSelectRoute(dest.route) }
                     .padding(vertical = 6.dp, horizontal = 4.dp)
                     .testTag(dest.testTag),
@@ -367,7 +392,7 @@ private fun GlassBottomNavBar(
                 Icon(
                     imageVector = dest.icon,
                     contentDescription = stringResource(dest.labelRes),
-                    tint = if (selected) DopplerCyan else MistSilver,
+                    tint = if (selected) style.primaryAccent else MistSilver,
                     modifier = Modifier.size(22.dp)
                 )
                 Text(
