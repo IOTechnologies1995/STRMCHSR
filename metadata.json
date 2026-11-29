@@ -1,0 +1,6 @@
+{
+  "name": "STRMCHSR",
+  "description": "Real-time storm chasing and meteorology tracker with live NOAA/NEXRAD radar, satellite layers, offline mapping, severe weather alerts, haptic telemetry, and NOAA Weather Radio streaming.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

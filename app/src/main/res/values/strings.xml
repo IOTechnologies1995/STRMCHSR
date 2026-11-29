@@ -1,0 +1,22 @@
+<resources>
+    <string name="app_name">STRMCHSR</string>
+    <string name="nav_window">Window</string>
+    <string name="nav_radar">Radar</string>
+    <string name="nav_storms">Cells</string>
+    <string name="nav_radio">Radio</string>
+    <string name="nav_settings">Config</string>
+    <string name="cd_refresh_telemetry">Refresh atmospheric telemetry</string>
+    <string name="cd_locate_me">Locate current GPS coordinates</string>
+    <string name="cd_radar_play_pause">Play or pause Doppler radar animation loop</string>
+    <string name="cd_download_offline">Cache current radar and map region for offline use</string>
+    <string name="cd_radio_play_pause">Play or pause NOAA Weather Radio live stream</string>
+    <string name="cd_pin_storm_cell">Pin or unpin storm cell for active tracking</string>
+    <string name="cd_zoom_in">Zoom radar map in</string>
+    <string name="cd_zoom_out">Zoom radar map out</string>
+    <string name="channel_extreme_name">Extreme Weather Emergencies</string>
+    <string name="channel_extreme_desc">Tornado warnings, hurricane emergencies, and life-threatening atmospheric alerts</string>
+    <string name="channel_severe_name">Severe Storm Warnings</string>
+    <string name="channel_severe_desc">Severe thunderstorms, flash floods, hail, and destructive wind warnings</string>
+    <string name="channel_advisory_name">Weather Watches &amp; Advisories</string>
+    <string name="channel_advisory_desc">Storm watches, pressure drop advisories, and regional weather updates</string>
+</resources>
