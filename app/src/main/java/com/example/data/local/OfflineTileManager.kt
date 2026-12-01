@@ -1,6 +1,7 @@
 package com.example.data.local
 
 import android.content.Context
+import com.example.BuildConfig
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
@@ -49,19 +50,19 @@ object SlippyTileMath {
  */
 class OfflineTileManager(context: Context) {
 
-    private val rootDir = File(context.filesDir, "offline_tiles").apply { mkdirs() }
+    private val rootDir = File(context.filesDir, "offline_tiles").apply { mkdirs(); File(this, "base_dark").deleteRecursively() }
     private val client = WeatherNetworkClient.tileOkHttpClient
 
     private val memoryCache = object : LruCache<String, Bitmap>(72) {}
 
     companion object {
-        const val LAYER_BASE = "base_dark"
+        const val LAYER_BASE = "base_dark_authenticated_v2"
         const val LAYER_NEXRAD = "nexrad_noaa"
         const val LAYER_GOES_IR = "goes_ir"
 
         fun baseMapUrl(z: Int, x: Int, y: Int): String {
             val sub = listOf("a", "b", "c", "d")[((x + y) and 3)]
-            return "https://$sub.basemaps.cartocdn.com/dark_all/$z/$x/$y.png"
+            return "https://$sub.basemaps.cartocdn.com/dark_all/$z/$x/$y.png?key=${BuildConfig.CARTO_TILE_KEY}"
         }
 
         fun noaaNexradUrl(z: Int, x: Int, y: Int): String =
