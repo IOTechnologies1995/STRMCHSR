@@ -14,6 +14,7 @@ import com.example.data.model.AtmosphericTelemetry
 import com.example.data.model.CitySearchResult
 import com.example.data.model.GeoMath
 import com.example.data.model.HapticIntensity
+import com.example.data.model.NotificationEventType
 import com.example.data.model.NoaaRadioStation
 import com.example.data.model.OfflineRegionSummary
 import com.example.data.model.PanelShapeStyle
@@ -574,6 +575,11 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
     fun setHapticIntensity(intensity: HapticIntensity) {
         viewModelScope.launch { prefsRepository.setHapticIntensity(intensity) }
         haptics.triggerBarometricShift(true, intensity)
+    }
+
+    fun setNotificationEventEnabled(eventType: NotificationEventType, enabled: Boolean) {
+        triggerTickHaptic()
+        viewModelScope.launch { prefsRepository.setNotificationEventEnabled(eventType, enabled) }
     }
 
     fun setBackgroundAlertsEnabled(enabled: Boolean) {
