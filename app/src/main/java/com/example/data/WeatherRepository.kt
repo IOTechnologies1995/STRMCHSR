@@ -12,6 +12,7 @@ import com.example.data.model.DailyForecastPoint
 import com.example.data.model.GeoMath
 import com.example.data.model.GeoPoint
 import com.example.data.model.HourlyForecastPoint
+import com.example.data.model.NotificationEventType
 import com.example.data.model.OfflineRegionSummary
 import com.example.data.model.RadarFrame
 import com.example.data.model.StormAlert
@@ -39,6 +40,7 @@ data class TelemetryRefreshResult(
     val telemetry: AtmosphericTelemetry,
     val alerts: List<StormAlert>,
     val newlyDetectedSevereAlerts: List<StormAlert>,
+    val triggeredTelemetryEvents: List<Pair<NotificationEventType, String>> = emptyList(),
     val rapidPressureDropDetected: Boolean,
     val radarBundle: RadarLoopBundle?
 )
@@ -191,11 +193,13 @@ class WeatherRepository(
             val qualifyingNewAlerts = allAlerts.filter { alert ->
                 alert.isLocal &&
                     alert.id !in notifiedIds &&
-                    alert.phenomenon in prefs.trackedPhenomena &&
+                    alertMatchesEnabledNotifications(alert, prefs.enabledNotificationEvents) &&
                     alert.severity.rank >= prefs.minAlertSeverity.rank
             }
 
             qualifyingNewAlerts.forEach { dao.markAlertNotified(it.id) }
+
+            val triggeredEvents = evaluateTelemetryEvents(telemetry, prefs.enabledNotificationEvents)
 
             val pressureDrop = previousTelemetry != null &&
                 abs(telemetry.pressureHpa - previousTelemetry.pressureHpa) >= 2.0 &&
@@ -205,10 +209,53 @@ class WeatherRepository(
                 telemetry = telemetry,
                 alerts = if (allAlerts.isNotEmpty()) allAlerts else dao.getAllAlertsOnce().map { it.toDomain(lat, lon) },
                 newlyDetectedSevereAlerts = qualifyingNewAlerts,
+                triggeredTelemetryEvents = triggeredEvents,
                 rapidPressureDropDetected = pressureDrop || telemetry.pressureDeltaHpa <= -2.5,
                 radarBundle = radarBundle
             )
         }
+    }
+
+    private fun alertMatchesEnabledNotifications(
+        alert: StormAlert,
+        enabled: Set<NotificationEventType>
+    ): Boolean {
+        val lower = alert.event.lowercase()
+        return when {
+            alert.phenomenon == StormPhenomenon.TORNADO -> NotificationEventType.TORNADO in enabled
+            alert.phenomenon == StormPhenomenon.HURRICANE -> NotificationEventType.HURRICANE in enabled
+            alert.phenomenon == StormPhenomenon.THUNDERSTORM ->
+                NotificationEventType.THUNDERSTORM in enabled || NotificationEventType.LIGHTNING in enabled
+            alert.phenomenon == StormPhenomenon.FLASH_FLOOD || "rain" in lower ->
+                NotificationEventType.RAIN in enabled
+            alert.phenomenon == StormPhenomenon.WIND_HAIL || "wind" in lower ->
+                NotificationEventType.HIGH_WIND in enabled
+            "heat" in lower -> NotificationEventType.EXTREME_HEAT in enabled
+            else -> false
+        }
+    }
+
+    private fun evaluateTelemetryEvents(
+        tel: AtmosphericTelemetry,
+        enabled: Set<NotificationEventType>
+    ): List<Pair<NotificationEventType, String>> {
+        val triggered = mutableListOf<Pair<NotificationEventType, String>>()
+        if (NotificationEventType.THUNDERSTORM in enabled && tel.weatherCode in listOf(95, 96, 99)) {
+            triggered += NotificationEventType.THUNDERSTORM to "${tel.conditionLabel} detected overhead (CAPE ${tel.capeJkg.toInt()} J/kg)."
+        }
+        if (NotificationEventType.LIGHTNING in enabled && (tel.weatherCode in listOf(95, 96, 99) || tel.capeJkg >= 1800.0)) {
+            triggered += NotificationEventType.LIGHTNING to "High lightning risk — convective CAPE at ${tel.capeJkg.toInt()} J/kg."
+        }
+        if (NotificationEventType.RAIN in enabled && (tel.precipMm >= 0.4 || tel.weatherCode in listOf(51, 53, 55, 61, 63, 65, 80, 81, 82))) {
+            triggered += NotificationEventType.RAIN to "${tel.conditionLabel} active (${String.format(Locale.US, "%.1f", tel.precipMm)} mm/h)."
+        }
+        if (NotificationEventType.HIGH_WIND in enabled && (tel.windGustMph >= 35.0 || tel.windMph >= 25.0)) {
+            triggered += NotificationEventType.HIGH_WIND to "Sustained ${tel.windMph.toInt()} mph with gusts to ${tel.windGustMph.toInt()} mph."
+        }
+        if (NotificationEventType.EXTREME_HEAT in enabled && (tel.feelsLikeF >= 100.0 || tel.tempF >= 100.0)) {
+            triggered += NotificationEventType.EXTREME_HEAT to "Heat index reached ${tel.feelsLikeF.toInt()}°F — limit outdoor exposure."
+        }
+        return triggered
     }
 
     suspend fun refreshAlertsForBackground(

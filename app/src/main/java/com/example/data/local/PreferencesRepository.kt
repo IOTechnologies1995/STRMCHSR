@@ -12,21 +12,28 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.AlertSeverity
+import com.example.data.model.AlertToneOption
 import com.example.data.model.AppThemePreset
 import com.example.data.model.HapticIntensity
+import com.example.data.model.NotificationEventType
 import com.example.data.model.PanelShapeStyle
 import com.example.data.model.RadarOverlayLayer
 import com.example.data.model.StormPhenomenon
 import com.example.data.model.UserPreferences
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 private val Context.strmchsrDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "strmchsr_preferences"
 )
 
-class PreferencesRepository(private val context: Context) {
+class PreferencesRepository(context: Context) {
+
+    // Always bind DataStore to applicationContext so every component shares one persistent store
+    private val appContext = context.applicationContext
 
     private object Keys {
         val TRACKED_PHENOMENA = stringSetPreferencesKey("tracked_phenomena")
@@ -40,19 +47,31 @@ class PreferencesRepository(private val context: Context) {
         val SAVED_LAT = doublePreferencesKey("saved_lat")
         val SAVED_LON = doublePreferencesKey("saved_lon")
         val SAVED_LOCATION_NAME = stringPreferencesKey("saved_location_name")
+        val USE_GPS_LOCATION = booleanPreferencesKey("use_gps_location")
         val RADAR_LAYER = stringPreferencesKey("preferred_radar_layer")
         val THEME_PRESET = stringPreferencesKey("theme_preset")
         val PANEL_SHAPE = stringPreferencesKey("panel_shape")
         val PANEL_OPACITY = floatPreferencesKey("panel_opacity")
+        val ENABLED_NOTIFICATION_EVENTS = stringSetPreferencesKey("enabled_notification_events")
+        val SELECTED_ALERT_TONE = stringPreferencesKey("selected_alert_tone")
     }
 
-    val preferencesFlow: Flow<UserPreferences> = context.strmchsrDataStore.data.map { prefs ->
+    val preferencesFlow: Flow<UserPreferences> = appContext.strmchsrDataStore.data.map { prefs ->
         val rawPhenomena = prefs[Keys.TRACKED_PHENOMENA]
         val phenomena = if (rawPhenomena == null) {
             UserPreferences().trackedPhenomena
         } else {
             rawPhenomena.mapNotNull { name ->
                 runCatching { StormPhenomenon.valueOf(name) }.getOrNull()
+            }.toSet()
+        }
+
+        val rawNotifEvents = prefs[Keys.ENABLED_NOTIFICATION_EVENTS]
+        val notifEvents = if (rawNotifEvents == null) {
+            UserPreferences().enabledNotificationEvents
+        } else {
+            rawNotifEvents.mapNotNull { name ->
+                runCatching { NotificationEventType.valueOf(name) }.getOrNull()
             }.toSet()
         }
 
@@ -78,6 +97,10 @@ class PreferencesRepository(private val context: Context) {
 
         val panelOpacity = (prefs[Keys.PANEL_OPACITY] ?: 0.58f).coerceIn(0.15f, 0.92f)
 
+        val alertTone = prefs[Keys.SELECTED_ALERT_TONE]?.let {
+            runCatching { AlertToneOption.valueOf(it) }.getOrNull()
+        } ?: AlertToneOption.NOAA_SAME
+
         UserPreferences(
             trackedPhenomena = phenomena,
             minAlertSeverity = severity,
@@ -90,17 +113,26 @@ class PreferencesRepository(private val context: Context) {
             savedLat = prefs[Keys.SAVED_LAT] ?: 35.2226,
             savedLon = prefs[Keys.SAVED_LON] ?: -97.4395,
             savedLocationName = prefs[Keys.SAVED_LOCATION_NAME] ?: "Norman, OK",
+            useGpsLocation = prefs[Keys.USE_GPS_LOCATION] ?: false,
             preferredRadarLayer = radarLayer,
             themePreset = themePreset,
             panelShape = panelShape,
-            panelOpacity = panelOpacity
+            panelOpacity = panelOpacity,
+            enabledNotificationEvents = notifEvents,
+            selectedAlertTone = alertTone
         )
     }
 
     suspend fun getCurrentPreferences(): UserPreferences = preferencesFlow.first()
 
+    private suspend fun commitEdit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
+        withContext(NonCancellable) {
+            appContext.strmchsrDataStore.edit(block)
+        }
+    }
+
     suspend fun togglePhenomenon(phenomenon: StormPhenomenon) {
-        context.strmchsrDataStore.edit { prefs ->
+        commitEdit { prefs ->
             val current = prefs[Keys.TRACKED_PHENOMENA]
                 ?.mapNotNull { runCatching { StormPhenomenon.valueOf(it) }.getOrNull() }
                 ?.toMutableSet()
@@ -113,55 +145,72 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun setNotificationEventEnabled(eventType: NotificationEventType, enabled: Boolean) {
+        commitEdit { prefs ->
+            val current = prefs[Keys.ENABLED_NOTIFICATION_EVENTS]
+                ?.mapNotNull { runCatching { NotificationEventType.valueOf(it) }.getOrNull() }
+                ?.toMutableSet()
+                ?: UserPreferences().enabledNotificationEvents.toMutableSet()
+
+            if (enabled) current.add(eventType) else current.remove(eventType)
+            prefs[Keys.ENABLED_NOTIFICATION_EVENTS] = current.map { it.name }.toSet()
+        }
+    }
+
+    suspend fun setSelectedAlertTone(tone: AlertToneOption) {
+        commitEdit { it[Keys.SELECTED_ALERT_TONE] = tone.name }
+    }
+
     suspend fun setMinSeverity(severity: AlertSeverity) {
-        context.strmchsrDataStore.edit { it[Keys.MIN_SEVERITY] = severity.name }
+        commitEdit { it[Keys.MIN_SEVERITY] = severity.name }
     }
 
     suspend fun setAlertRadius(miles: Int) {
-        context.strmchsrDataStore.edit { it[Keys.ALERT_RADIUS_MILES] = miles }
+        commitEdit { it[Keys.ALERT_RADIUS_MILES] = miles }
     }
 
     suspend fun setUseMetric(useMetric: Boolean) {
-        context.strmchsrDataStore.edit { it[Keys.USE_METRIC] = useMetric }
+        commitEdit { it[Keys.USE_METRIC] = useMetric }
     }
 
     suspend fun setHapticsEnabled(enabled: Boolean) {
-        context.strmchsrDataStore.edit { it[Keys.HAPTICS_ENABLED] = enabled }
+        commitEdit { it[Keys.HAPTICS_ENABLED] = enabled }
     }
 
     suspend fun setHapticIntensity(intensity: HapticIntensity) {
-        context.strmchsrDataStore.edit { it[Keys.HAPTIC_INTENSITY] = intensity.name }
+        commitEdit { it[Keys.HAPTIC_INTENSITY] = intensity.name }
     }
 
     suspend fun setBackgroundAlertsEnabled(enabled: Boolean) {
-        context.strmchsrDataStore.edit { it[Keys.BACKGROUND_ALERTS] = enabled }
+        commitEdit { it[Keys.BACKGROUND_ALERTS] = enabled }
     }
 
     suspend fun setOfflineModeOnly(enabled: Boolean) {
-        context.strmchsrDataStore.edit { it[Keys.OFFLINE_MODE_ONLY] = enabled }
+        commitEdit { it[Keys.OFFLINE_MODE_ONLY] = enabled }
     }
 
-    suspend fun setSavedLocation(lat: Double, lon: Double, name: String) {
-        context.strmchsrDataStore.edit { prefs ->
+    suspend fun setSavedLocation(lat: Double, lon: Double, name: String, useGps: Boolean) {
+        commitEdit { prefs ->
             prefs[Keys.SAVED_LAT] = lat
             prefs[Keys.SAVED_LON] = lon
             prefs[Keys.SAVED_LOCATION_NAME] = name
+            prefs[Keys.USE_GPS_LOCATION] = useGps
         }
     }
 
     suspend fun setPreferredRadarLayer(layer: RadarOverlayLayer) {
-        context.strmchsrDataStore.edit { it[Keys.RADAR_LAYER] = layer.name }
+        commitEdit { it[Keys.RADAR_LAYER] = layer.name }
     }
 
     suspend fun setThemePreset(preset: AppThemePreset) {
-        context.strmchsrDataStore.edit { it[Keys.THEME_PRESET] = preset.name }
+        commitEdit { it[Keys.THEME_PRESET] = preset.name }
     }
 
     suspend fun setPanelShape(shape: PanelShapeStyle) {
-        context.strmchsrDataStore.edit { it[Keys.PANEL_SHAPE] = shape.name }
+        commitEdit { it[Keys.PANEL_SHAPE] = shape.name }
     }
 
     suspend fun setPanelOpacity(opacity: Float) {
-        context.strmchsrDataStore.edit { it[Keys.PANEL_OPACITY] = opacity.coerceIn(0.15f, 0.92f) }
+        commitEdit { it[Keys.PANEL_OPACITY] = opacity.coerceIn(0.15f, 0.92f) }
     }
 }

@@ -30,7 +30,9 @@ data class GlassStyleSpec(
     val borderSubtle: Color = Color(0x40A8A29E),
     val borderWidth: Dp = 1.4.dp,
     val showRetroScanlines: Boolean = false,
-    val showCornerTicks: Boolean = true
+    val showCornerTicks: Boolean = true,
+    val showAeroGloss: Boolean = false,
+    val showY2kChromeGrid: Boolean = false
 ) {
     fun panelShape(scale: Float = 1f): CornerBasedShape = when (shapeStyle) {
         PanelShapeStyle.CUT_CORNER -> CutCornerShape((16f * scale).dp)
@@ -56,6 +58,38 @@ fun glassStyleFor(
 ): GlassStyleSpec {
     val clamped = panelOpacity.coerceIn(0.15f, 0.92f)
     return when (preset) {
+        AppThemePreset.WINDOWS_AERO -> GlassStyleSpec(
+            preset = preset,
+            shapeStyle = shapeStyle,
+            panelOpacity = clamped,
+            panelBaseColor = Color(0xFF15426B),
+            panelBottomColor = Color(0xFF0B2542),
+            primaryAccent = Color(0xFF5CE1FF),
+            secondaryAccent = Color(0xFF4ADE80),
+            borderHighlight = Color(0xE0E0F7FF),
+            borderSubtle = Color(0x7899E6FF),
+            borderWidth = 1.6.dp,
+            showRetroScanlines = false,
+            showCornerTicks = false,
+            showAeroGloss = true,
+            showY2kChromeGrid = false
+        )
+        AppThemePreset.Y2K_CHROME -> GlassStyleSpec(
+            preset = preset,
+            shapeStyle = shapeStyle,
+            panelOpacity = clamped,
+            panelBaseColor = Color(0xFF1A1B3A),
+            panelBottomColor = Color(0xFF0E0D24),
+            primaryAccent = Color(0xFF00F0FF),
+            secondaryAccent = Color(0xFFFF4FD8),
+            borderHighlight = Color(0xE6E2E8F0),
+            borderSubtle = Color(0x88A855F7),
+            borderWidth = 1.8.dp,
+            showRetroScanlines = false,
+            showCornerTicks = true,
+            showAeroGloss = false,
+            showY2kChromeGrid = true
+        )
         AppThemePreset.RETRO_CRT -> GlassStyleSpec(
             preset = preset,
             shapeStyle = shapeStyle,

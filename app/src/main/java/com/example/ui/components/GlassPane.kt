@@ -85,9 +85,91 @@ fun GlassPane(
         )
     )
 
-    val textureModifier = if (style.showRetroScanlines || style.showCornerTicks) {
+    val textureModifier = if (
+        style.showRetroScanlines ||
+        style.showCornerTicks ||
+        style.showAeroGloss ||
+        style.showY2kChromeGrid
+    ) {
         Modifier.drawWithContent {
+            // Render background sheen layers behind foreground text for crisp legibility
+            if (style.showAeroGloss) {
+                // Iconic Windows Vista/7 Aero curved top specular glass reflection band
+                val glossHeight = size.height * 0.44f
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.28f),
+                            Color(0xFFCFFAFE).copy(alpha = 0.14f),
+                            Color.White.copy(alpha = 0.03f)
+                        ),
+                        startY = 0f,
+                        endY = glossHeight
+                    ),
+                    size = androidx.compose.ui.geometry.Size(size.width, glossHeight)
+                )
+                // Crisp horizontal glass horizon reflection line
+                drawLine(
+                    color = Color.White.copy(alpha = 0.22f),
+                    start = Offset(0f, glossHeight),
+                    end = Offset(size.width, glossHeight),
+                    strokeWidth = 1.2f
+                )
+                // Subtle luminous bottom aqua glow
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            style.primaryAccent.copy(alpha = 0.16f)
+                        ),
+                        startY = size.height * 0.68f,
+                        endY = size.height
+                    ),
+                    topLeft = Offset(0f, size.height * 0.68f),
+                    size = androidx.compose.ui.geometry.Size(size.width, size.height * 0.32f)
+                )
+            }
+
+            if (style.showY2kChromeGrid) {
+                // Y2K metallic diagonal sheen + millennium micro-grid matrix
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color(0x28FFFFFF),
+                            Color(0x1600F0FF),
+                            Color.Transparent,
+                            Color(0x22FF4FD8)
+                        ),
+                        start = Offset(0f, 0f),
+                        end = Offset(size.width, size.height)
+                    ),
+                    size = size
+                )
+                val gridStep = 14.dp.toPx()
+                var gx = gridStep
+                while (gx < size.width) {
+                    drawLine(
+                        color = style.primaryAccent.copy(alpha = 0.06f),
+                        start = Offset(gx, 0f),
+                        end = Offset(gx, size.height),
+                        strokeWidth = 1f
+                    )
+                    gx += gridStep
+                }
+                var gy = gridStep
+                while (gy < size.height) {
+                    drawLine(
+                        color = style.secondaryAccent.copy(alpha = 0.055f),
+                        start = Offset(0f, gy),
+                        end = Offset(size.width, gy),
+                        strokeWidth = 1f
+                    )
+                    gy += gridStep
+                }
+            }
+
             drawContent()
+
             if (style.showRetroScanlines) {
                 var y = 0f
                 val step = 6.dp.toPx()
@@ -105,7 +187,6 @@ fun GlassPane(
                 val tick = 9.dp.toPx()
                 val pad = 5.dp.toPx()
                 val tickColor = resolvedAccent.copy(alpha = 0.55f)
-                // Top-left & bottom-right instrument registration ticks
                 drawLine(tickColor, Offset(pad, pad), Offset(pad + tick, pad), strokeWidth = 2f)
                 drawLine(tickColor, Offset(pad, pad), Offset(pad, pad + tick), strokeWidth = 2f)
                 drawLine(

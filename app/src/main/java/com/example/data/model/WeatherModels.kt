@@ -79,6 +79,8 @@ enum class AppThemePreset(
     val displayName: String,
     val tagline: String
 ) {
+    WINDOWS_AERO("Aero", "Windows Aero glossy sky-glass reflection panes"),
+    Y2K_CHROME("Y2K", "Millennium liquid chrome, cyber-cyan & neon bevels"),
     RETRO_CRT("Retro Radar CRT", "Classic phosphor green NEXRAD console"),
     FIELD_CHASER("Field Chaser", "Rugged amber & gunmetal cockpit gauges"),
     CLASSIC_BROADCAST("Classic '90s", "Warm cobalt & gold weather broadcast"),
@@ -93,6 +95,36 @@ enum class PanelShapeStyle(
     SHARP("Sharp Box"),
     ROUNDED("Rounded"),
     SOFT_PILL("Deep Curve")
+}
+
+enum class NotificationEventType(
+    val displayName: String,
+    val description: String
+) {
+    TORNADO("Tornado", "Tornado warnings, watches & funnel alerts"),
+    THUNDERSTORM("Thunderstorm", "Severe thunderstorm cells & squall lines"),
+    LIGHTNING("Lightning Strikes", "Active lightning & high-CAPE convective strikes"),
+    HURRICANE("Hurricane", "Hurricanes, tropical storms & storm surge"),
+    RAIN("Rain", "Active rainfall, heavy downpours & flood alerts"),
+    HIGH_WIND("High Wind Speed", "High wind warnings or gusts 35+ mph"),
+    EXTREME_HEAT("Extreme Heat Advisory", "Heat advisories or heat index 100°F+")
+}
+
+enum class AlertToneOption(
+    val displayName: String,
+    val subtitle: String,
+    val rawResName: String
+) {
+    NOAA_SAME("NOAA SAME Tone", "Classic NWR dual-frequency attention burst", "tone_noaa_same"),
+    TORNADO_SIREN("Civil Siren Sweep", "Rising & falling outdoor tornado siren", "tone_tornado_siren"),
+    DOPPLER_PING("Doppler Radar Ping", "Precision dual-tone sonar sweep ping", "tone_doppler_ping"),
+    THUNDER_CHIME("Storm Bell Chime", "Deep resonant atmospheric harmonic bell", "tone_thunder_chime"),
+    MESO_ALARM("Mesocyclone Pulse", "Urgent 3-burst intercept cockpit klaxon", "tone_meso_alarm"),
+    AERO_GLASS("Aero Crystal Chime", "Shimmering glossy glass chord arpeggio", "tone_aero_glass"),
+    Y2K_SYNTH("Y2K Cyber Beep", "Retro millennium FM-synth alert chime", "tone_y2k_synth"),
+    BAROMETER_DROP("Barometric Drop", "Descending atmospheric pressure sweep", "tone_barometer_drop"),
+    LIGHTNING_CRACK("Electric Arc Triad", "High-energy staccato lightning warning", "tone_lightning_crack"),
+    RADIO_SQUELCH("VHF Radio Squelch", "Spotter radio two-way roger tone", "tone_radio_squelch")
 }
 
 data class GeoPoint(val lat: Double, val lon: Double)
@@ -230,10 +262,20 @@ data class UserPreferences(
     val savedLat: Double = 35.2226,
     val savedLon: Double = -97.4395,
     val savedLocationName: String = "Norman, OK",
+    val useGpsLocation: Boolean = false,
     val preferredRadarLayer: RadarOverlayLayer = RadarOverlayLayer.NEXRAD_NOAA,
     val themePreset: AppThemePreset = AppThemePreset.FIELD_CHASER,
     val panelShape: PanelShapeStyle = PanelShapeStyle.CUT_CORNER,
-    val panelOpacity: Float = 0.58f
+    val panelOpacity: Float = 0.58f,
+    val enabledNotificationEvents: Set<NotificationEventType> = setOf(
+        NotificationEventType.TORNADO,
+        NotificationEventType.THUNDERSTORM,
+        NotificationEventType.LIGHTNING,
+        NotificationEventType.HURRICANE,
+        NotificationEventType.HIGH_WIND,
+        NotificationEventType.EXTREME_HEAT
+    ),
+    val selectedAlertTone: AlertToneOption = AlertToneOption.NOAA_SAME
 )
 
 object GeoMath {

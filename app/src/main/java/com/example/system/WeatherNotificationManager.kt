@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.media.AudioAttributes
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -26,22 +28,37 @@ import com.example.data.local.OfflineTileManager
 import com.example.data.local.PreferencesRepository
 import com.example.data.local.StrmchsrDatabase
 import com.example.data.model.AlertSeverity
+import com.example.data.model.AlertToneOption
+import com.example.data.model.NotificationEventType
 import com.example.data.model.StormAlert
 import java.util.concurrent.TimeUnit
 
 object WeatherNotificationHelper {
-    const val CHANNEL_EXTREME = "strmchsr_alerts_extreme"
-    const val CHANNEL_SEVERE = "strmchsr_alerts_severe"
-    const val CHANNEL_ADVISORY = "strmchsr_alerts_advisory"
     private const val WORK_NAME = "strmchsr_severe_weather_poll"
 
-    fun ensureChannels(context: Context) {
+    private fun channelIdFor(tone: AlertToneOption, isExtreme: Boolean): String {
+        val tier = if (isExtreme) "extreme" else "weather"
+        return "strmchsr_${tier}_${tone.rawResName}"
+    }
+
+    private fun toneUri(context: Context, tone: AlertToneOption): Uri? {
+        val resId = context.resources.getIdentifier(tone.rawResName, "raw", context.packageName)
+        if (resId == 0) return null
+        return Uri.parse("android.resource://${context.packageName}/$resId")
+    }
+
+    fun ensureChannelForTone(context: Context, tone: AlertToneOption) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val soundUri = toneUri(context, tone)
+        val audioAttrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
 
-        val extreme = NotificationChannel(
-            CHANNEL_EXTREME,
-            context.getString(R.string.channel_extreme_name),
+        val extremeChannel = NotificationChannel(
+            channelIdFor(tone, isExtreme = true),
+            "${context.getString(R.string.channel_extreme_name)} (${tone.displayName})",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
             description = context.getString(R.string.channel_extreme_desc)
@@ -49,11 +66,12 @@ object WeatherNotificationHelper {
             lightColor = Color.RED
             enableVibration(true)
             vibrationPattern = longArrayOf(0, 220, 100, 220, 100, 360)
+            if (soundUri != null) setSound(soundUri, audioAttrs)
         }
 
-        val severe = NotificationChannel(
-            CHANNEL_SEVERE,
-            context.getString(R.string.channel_severe_name),
+        val weatherChannel = NotificationChannel(
+            channelIdFor(tone, isExtreme = false),
+            "${context.getString(R.string.channel_severe_name)} (${tone.displayName})",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
             description = context.getString(R.string.channel_severe_desc)
@@ -61,17 +79,14 @@ object WeatherNotificationHelper {
             lightColor = Color.YELLOW
             enableVibration(true)
             vibrationPattern = longArrayOf(0, 160, 90, 200)
+            if (soundUri != null) setSound(soundUri, audioAttrs)
         }
 
-        val advisory = NotificationChannel(
-            CHANNEL_ADVISORY,
-            context.getString(R.string.channel_advisory_name),
-            NotificationManager.IMPORTANCE_DEFAULT
-        ).apply {
-            description = context.getString(R.string.channel_advisory_desc)
-        }
+        manager.createNotificationChannels(listOf(extremeChannel, weatherChannel))
+    }
 
-        manager.createNotificationChannels(listOf(extreme, severe, advisory))
+    fun ensureChannels(context: Context, tone: AlertToneOption = AlertToneOption.NOAA_SAME) {
+        ensureChannelForTone(context, tone)
     }
 
     fun hasNotificationPermission(context: Context): Boolean {
@@ -85,15 +100,17 @@ object WeatherNotificationHelper {
         }
     }
 
-    fun postWeatherAlertNotification(context: Context, alert: StormAlert) {
+    fun postWeatherAlertNotification(
+        context: Context,
+        alert: StormAlert,
+        tone: AlertToneOption = AlertToneOption.NOAA_SAME
+    ) {
         if (!hasNotificationPermission(context)) return
-        ensureChannels(context)
+        ensureChannelForTone(context, tone)
 
-        val channelId = when (alert.severity) {
-            AlertSeverity.EXTREME -> CHANNEL_EXTREME
-            AlertSeverity.SEVERE -> CHANNEL_SEVERE
-            else -> CHANNEL_ADVISORY
-        }
+        val isExtreme = alert.severity == AlertSeverity.EXTREME
+        val channelId = channelIdFor(tone, isExtreme)
+        val soundUri = toneUri(context, tone)
 
         val accentArgb = when (alert.severity) {
             AlertSeverity.EXTREME -> 0xFFF43F5E.toInt()
@@ -126,27 +143,57 @@ object WeatherNotificationHelper {
             }
         }
 
-        val notification = NotificationCompat.Builder(context, channelId)
+        val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(expanded))
             .setColor(accentArgb)
-            .setPriority(
-                if (alert.severity.rank >= AlertSeverity.SEVERE.rank) {
-                    NotificationCompat.PRIORITY_HIGH
-                } else {
-                    NotificationCompat.PRIORITY_DEFAULT
-                }
-            )
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
-            .build()
+
+        if (soundUri != null) {
+            builder.setSound(soundUri)
+        }
 
         runCatching {
-            NotificationManagerCompat.from(context).notify(alert.id.hashCode(), notification)
+            NotificationManagerCompat.from(context).notify(alert.id.hashCode(), builder.build())
         }
+    }
+
+    fun postWeatherEventNotification(
+        context: Context,
+        eventType: NotificationEventType,
+        locationName: String,
+        detail: String,
+        tone: AlertToneOption
+    ) {
+        val severity = when (eventType) {
+            NotificationEventType.TORNADO, NotificationEventType.HURRICANE -> AlertSeverity.EXTREME
+            NotificationEventType.THUNDERSTORM, NotificationEventType.LIGHTNING, NotificationEventType.EXTREME_HEAT -> AlertSeverity.SEVERE
+            NotificationEventType.HIGH_WIND, NotificationEventType.RAIN -> AlertSeverity.MODERATE
+        }
+        val syntheticAlert = StormAlert(
+            id = "event_${eventType.name}_${System.currentTimeMillis() / 900_000L}",
+            event = "${eventType.displayName} Alert",
+            phenomenon = com.example.data.model.StormPhenomenon.fromEventName(eventType.displayName),
+            severity = severity,
+            urgency = "Immediate",
+            certainty = "Observed",
+            headline = "$locationName — $detail",
+            description = detail,
+            instruction = "Stay weather aware and check STRMCHSR live Doppler radar.",
+            areaDesc = locationName,
+            senderName = "STRMCHSR Live Telemetry",
+            sentIso = "",
+            expiresIso = "",
+            centroidLat = null,
+            centroidLon = null,
+            isLocal = true
+        )
+        postWeatherAlertNotification(context, syntheticAlert, tone)
     }
 
     fun syncBackgroundMonitoring(context: Context, enabled: Boolean) {
@@ -174,8 +221,8 @@ object WeatherNotificationHelper {
 }
 
 /**
- * Periodic WorkManager job that polls NOAA/NWS active severe weather alerts for the user's
- * saved monitoring sector and dispatches emergency notifications based on their customized filters.
+ * Periodic WorkManager job that polls NOAA/NWS active alerts AND live atmospheric telemetry
+ * for the user's saved monitoring sector, honoring per-event notification toggles and custom alert tone.
  */
 class SevereWeatherAlertWorker(
     appContext: Context,
@@ -194,14 +241,27 @@ class SevereWeatherAlertWorker(
         val repository = WeatherRepository(db.dao(), tileManager)
 
         return runCatching {
-            val freshAlerts = repository.refreshAlertsForBackground(
+            val result = repository.refreshAll(
                 lat = prefs.savedLat,
                 lon = prefs.savedLon,
+                locationName = prefs.savedLocationName,
                 prefs = prefs
             )
-            freshAlerts.forEach { alert ->
-                WeatherNotificationHelper.postWeatherAlertNotification(applicationContext, alert)
-                db.dao().markAlertNotified(alert.id)
+            result.newlyDetectedSevereAlerts.forEach { alert ->
+                WeatherNotificationHelper.postWeatherAlertNotification(
+                    applicationContext,
+                    alert,
+                    prefs.selectedAlertTone
+                )
+            }
+            result.triggeredTelemetryEvents.forEach { (eventType, detail) ->
+                WeatherNotificationHelper.postWeatherEventNotification(
+                    applicationContext,
+                    eventType,
+                    prefs.savedLocationName,
+                    detail,
+                    prefs.selectedAlertTone
+                )
             }
             Result.success()
         }.getOrElse {

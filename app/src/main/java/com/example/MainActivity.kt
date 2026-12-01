@@ -9,6 +9,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -62,6 +65,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.ui.StrmchsrViewModel
 import com.example.ui.components.AtmosphericWindowCanvas
+import com.example.ui.components.StrmchsrSplashScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.NoaaRadioScreen
 import com.example.ui.screens.RadarScreen
@@ -303,6 +307,9 @@ private fun StrmchsrAppContent(
                             SettingsScreen(
                                 state = state,
                                 onTogglePhenomenon = viewModel::toggleTrackedPhenomenon,
+                                onSetNotificationEventEnabled = viewModel::setNotificationEventEnabled,
+                                onSelectAlertTone = viewModel::selectAlertTone,
+                                onPreviewAlertTone = viewModel::previewAlertTone,
                                 onSelectMinSeverity = viewModel::setMinAlertSeverity,
                                 onSelectRadius = viewModel::setAlertRadiusMiles,
                                 onSetUseMetric = viewModel::setUseMetric,
@@ -341,6 +348,17 @@ private fun StrmchsrAppContent(
                     }
                 }
             }
+        }
+
+        // Animated STRMCHSR Transparent Cutout Thunderstorm Loading Screen
+        AnimatedVisibility(
+            visible = !state.isSplashFinished,
+            exit = fadeOut(animationSpec = tween(durationMillis = 550))
+        ) {
+            StrmchsrSplashScreen(
+                progress = state.splashProgress,
+                modifier = Modifier.fillMaxSize()
+            )
         }
     }
 }
