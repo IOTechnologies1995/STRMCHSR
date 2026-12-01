@@ -129,7 +129,7 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
                 _uiState.update { state ->
                     state.copy(
                         preferences = prefs,
-                        activeRadarLayer = prefs.preferredRadarLayer
+                        activeRadarLayer = if (prefs.preferredRadarLayer == RadarOverlayLayer.GOES_SATELLITE) RadarOverlayLayer.GOES_SATELLITE else RadarOverlayLayer.NEXRAD_NOAA
                     )
                 }
                 WeatherNotificationHelper.syncBackgroundMonitoring(
@@ -169,7 +169,7 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
                 it.copy(
                     radarCenterLat = prefs.savedLat,
                     radarCenterLon = prefs.savedLon,
-                    activeRadarLayer = prefs.preferredRadarLayer
+                    activeRadarLayer = if (prefs.preferredRadarLayer == RadarOverlayLayer.GOES_SATELLITE) RadarOverlayLayer.GOES_SATELLITE else RadarOverlayLayer.NEXRAD_NOAA
                 )
             }
             val nearestStation = NoaaRadioDirectory.nearestStation(prefs.savedLat, prefs.savedLon)
@@ -325,6 +325,7 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
     // --- Radar Controls ---
 
     fun selectRadarLayer(layer: RadarOverlayLayer) {
+        if (layer != RadarOverlayLayer.NEXRAD_NOAA && layer != RadarOverlayLayer.GOES_SATELLITE) return
         triggerTickHaptic()
         viewModelScope.launch {
             prefsRepository.setPreferredRadarLayer(layer)
@@ -347,8 +348,7 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
         val current = _uiState.value
         val frames = current.activeFramesForLayer
         if (frames.isEmpty()) {
-            // Switch to RainViewer Doppler automatically so Play Loop always animates!
-            selectRadarLayer(RadarOverlayLayer.RAINVIEWER_DOPPLER)
+            return
         }
         val shouldPlay = !_uiState.value.isRadarLoopPlaying
         _uiState.update { it.copy(isRadarLoopPlaying = shouldPlay) }

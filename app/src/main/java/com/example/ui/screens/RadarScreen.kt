@@ -140,7 +140,7 @@ fun RadarScreen(
                         )
                         Text(
                             text = "${String.format(Locale.US, "%.2f°, %.2f°", state.radarCenterLat, state.radarCenterLon)} • Z${state.radarZoom}" +
-                                if (state.preferences.offlineModeOnly) " • OFFLINE CACHE" else " • LIVE",
+                                if (state.preferences.offlineModeOnly) " • OFFLINE CACHE" else " • DATA MAY BE DELAYED",
                             style = MaterialTheme.typography.labelSmall,
                             color = MistSilver
                         )
@@ -173,11 +173,13 @@ fun RadarScreen(
                 }
             }
 
+            Text("© OpenStreetMap contributors, © CARTO", style = MaterialTheme.typography.labelSmall, color = MistSilver)
+            Text("Experimental radar • Verify severe weather with official NWS alerts", style = MaterialTheme.typography.labelSmall, color = MistSilver)
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(horizontal = 2.dp)
             ) {
-                items(RadarOverlayLayer.entries) { layer ->
+                items(RadarOverlayLayer.entries.filter { it == RadarOverlayLayer.NEXRAD_NOAA || it == RadarOverlayLayer.GOES_SATELLITE }) { layer ->
                     val isSat = layer == RadarOverlayLayer.GOES_SATELLITE || layer == RadarOverlayLayer.RAINVIEWER_SATELLITE
                     GlassFilterChip(
                         label = layer.label,
