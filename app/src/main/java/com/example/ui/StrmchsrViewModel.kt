@@ -7,6 +7,7 @@ import com.example.data.WeatherRepository
 import com.example.data.local.OfflineTileManager
 import com.example.data.local.PreferencesRepository
 import com.example.data.local.StrmchsrDatabase
+import com.example.data.model.AlertToneOption
 import com.example.data.model.AlertSeverity
 import com.example.data.model.AppThemePreset
 import com.example.data.model.AtmosphericSkyState
@@ -23,6 +24,7 @@ import com.example.data.model.RadarOverlayLayer
 import com.example.data.model.StormAlert
 import com.example.data.model.StormPhenomenon
 import com.example.data.model.UserPreferences
+import com.example.system.AlertTonePlayer
 import com.example.system.AtmosphericHaptics
 import com.example.system.DeviceLocationProvider
 import com.example.system.NoaaRadioDirectory
@@ -71,6 +73,8 @@ data class StrmchsrUiState(
     val offlineDownloadProgress: Float = 0f,
     val radioState: RadioPlayerState = RadioPlayerState(),
     val hasNotificationPermission: Boolean = true,
+    val isSplashFinished: Boolean = false,
+    val splashProgress: Float = 0f,
     val hasLocationPermission: Boolean = false
 ) {
     val localAlerts: List<StormAlert>
@@ -103,6 +107,7 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
     private val prefsRepository = PreferencesRepository(appContext)
     private val haptics = AtmosphericHaptics(appContext)
     private val locationProvider = DeviceLocationProvider(appContext)
+    private val alertTonePlayer = AlertTonePlayer(appContext)
     private val radioPlayer = NoaaRadioPlayer(appContext)
 
     private val _uiState = MutableStateFlow(
@@ -122,6 +127,10 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
         observeOfflineRegions()
         observeRadioState()
         initialLoad()
+        viewModelScope.launch {
+            delay(3500L)
+            _uiState.update { it.copy(isSplashFinished = true, splashProgress = 1f) }
+        }
     }
 
     private fun observePreferences() {
@@ -168,6 +177,7 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
             val prefs = prefsRepository.getCurrentPreferences()
             _uiState.update {
                 it.copy(
+                    splashProgress = 0.35f,
                     radarCenterLat = prefs.savedLat,
                     radarCenterLon = prefs.savedLon,
                     activeRadarLayer = if (prefs.preferredRadarLayer == RadarOverlayLayer.GOES_SATELLITE) RadarOverlayLayer.GOES_SATELLITE else RadarOverlayLayer.NEXRAD_NOAA
@@ -179,7 +189,7 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
             if (locationProvider.hasLocationPermission() && !prefs.offlineModeOnly) {
                 val gps = locationProvider.fetchCurrentLocation()
                 if (gps != null) {
-                    prefsRepository.setSavedLocation(gps.latitude, gps.longitude, gps.label)
+                    prefsRepository.setSavedLocation(gps.latitude, gps.longitude, gps.label, useGps = true)
                     refreshTelemetry(gps.latitude, gps.longitude, gps.label)
                     return@launch
                 }
@@ -203,7 +213,7 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
             val resolved = locationProvider.fetchCurrentLocation()
             if (resolved != null) {
                 triggerTickHaptic()
-                prefsRepository.setSavedLocation(resolved.latitude, resolved.longitude, resolved.label)
+                prefsRepository.setSavedLocation(resolved.latitude, resolved.longitude, resolved.label, useGps = true)
                 val nearest = NoaaRadioDirectory.nearestStation(resolved.latitude, resolved.longitude)
                 radioPlayer.selectStation(nearest, autoPlay = false)
                 _uiState.update {
@@ -251,6 +261,8 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
                     satelliteFrames = if (sat.isNotEmpty()) sat else state.satelliteFrames,
                     activeFrameIndex = (nextFrames.size - 1).coerceAtLeast(0),
                     isRefreshing = false,
+                    isSplashFinished = true,
+                    splashProgress = 1f,
                     statusBanner = when {
                         prefs.offlineModeOnly -> "Offline Mode active — displaying cached telemetry & tiles"
                         result.telemetry.isFromCache -> "Connection limited — loaded cached atmospheric snapshot"
@@ -277,7 +289,7 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
             }
 
             result.newlyDetectedSevereAlerts.forEach { alert ->
-                WeatherNotificationHelper.postWeatherAlertNotification(appContext, alert)
+                WeatherNotificationHelper.postWeatherAlertNotification(appContext, alert, prefs.selectedAlertTone)
             }
         }
     }
@@ -307,7 +319,7 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             triggerTickHaptic()
             val label = listOfNotNull(city.name, city.admin1).joinToString(", ").ifBlank { city.displayTitle }
-            prefsRepository.setSavedLocation(city.latitude, city.longitude, label)
+            prefsRepository.setSavedLocation(city.latitude, city.longitude, label, useGps = false)
             val nearest = NoaaRadioDirectory.nearestStation(city.latitude, city.longitude)
             radioPlayer.selectStation(nearest, autoPlay = false)
             _uiState.update {
@@ -582,6 +594,17 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { prefsRepository.setNotificationEventEnabled(eventType, enabled) }
     }
 
+    fun selectAlertTone(tone: AlertToneOption) {
+        viewModelScope.launch {
+            prefsRepository.setSelectedAlertTone(tone)
+            WeatherNotificationHelper.ensureChannelForTone(appContext, tone)
+        }
+    }
+
+    fun previewAlertTone(tone: AlertToneOption) {
+        alertTonePlayer.previewTone(tone)
+    }
+
     fun setBackgroundAlertsEnabled(enabled: Boolean) {
         triggerTickHaptic()
         viewModelScope.launch { prefsRepository.setBackgroundAlertsEnabled(enabled) }
@@ -645,7 +668,7 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
             bearingCompass = "LOCAL",
             isLocal = true
         )
-        WeatherNotificationHelper.postWeatherAlertNotification(appContext, testAlert)
+        WeatherNotificationHelper.postWeatherAlertNotification(appContext, testAlert, state.preferences.selectedAlertTone)
         _uiState.update {
             it.copy(
                 statusBanner = if (WeatherNotificationHelper.hasNotificationPermission(appContext)) {
@@ -671,6 +694,7 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
         super.onCleared()
         radarLoopJob?.cancel()
         searchJob?.cancel()
+        alertTonePlayer.stop()
         radioPlayer.release()
     }
 }
