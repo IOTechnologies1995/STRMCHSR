@@ -48,7 +48,11 @@ jobs:
             printf '%s' "$FIREBASE_CONFIG" > app/google-services.json
           fi
       - name: Compile APK
-        run: gradle :app:assembleDebug --no-daemon --no-configuration-cache -Djava.awt.headless=true -Pksp.useKSP2=true
+        env:
+          CARTO_API_KEY: ${{ secrets.CARTO_API_KEY }}
+        run: |
+          test -n "$CARTO_API_KEY" || { echo "CARTO_API_KEY missing"; exit 1; }
+          gradle :app:assembleDebug --no-daemon --no-configuration-cache -Djava.awt.headless=true -Pksp.useKSP2=true
       - name: Prepare download
         run: cp app/build/outputs/apk/debug/app-debug.apk STRMCHSR.apk
       - uses: actions/upload-artifact@v4
@@ -56,6 +60,7 @@ jobs:
           name: STRMCHSR-APK
           path: STRMCHSR.apk
       - name: Publish experimental release
+        if: github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
