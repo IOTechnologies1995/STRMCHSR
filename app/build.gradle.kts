@@ -16,9 +16,12 @@ android {
     applicationId = "com.aistudio.strmchsr.kxmvqr"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = 2
+    versionName = "1.1"
 
+    val cartoKey = System.getenv("CARTO_API_KEY") ?: ""
+    require(cartoKey.matches(Regex("[A-Za-z0-9._~-]*"))) { "Invalid CARTO key format" }
+    buildConfigField("String", "CARTO_TILE_KEY", "\"$cartoKey\"")
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
