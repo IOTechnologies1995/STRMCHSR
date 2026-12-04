@@ -136,15 +136,15 @@ class WeatherRepository(
             val nationalAlertsDeferred = async {
                 runCatching { fetchNwsNationalSevereAlerts() }.getOrDefault(emptyList())
             }
-            val rainViewerDeferred = async {
-                runCatching { fetchRainViewerFrames() }.getOrNull()
+            val radarDeferred = async {
+                runCatching { buildArchivedRadarFrames() }.getOrNull()
             }
 
             val forecastResp = forecastDeferred.await()
             val nwsMeta = nwsMetaDeferred.await()
             val localAlertsRaw = localAlertsDeferred.await()
             val nationalAlertsRaw = nationalAlertsDeferred.await()
-            val radarBundle = rainViewerDeferred.await()
+            val radarBundle = radarDeferred.await()
 
             val telemetry = if (forecastResp != null) {
                 buildTelemetry(
@@ -357,45 +357,24 @@ class WeatherRepository(
         return parseNwsAlertsGeoJson(raw)
     }
 
-    private suspend fun fetchRainViewerFrames(): RadarLoopBundle {
-        val resp = WeatherNetworkClient.rainViewer.getWeatherMaps()
-        val host = resp.host?.trimEnd('/') ?: "https://tilecache.rainviewer.com"
-        val doppler = mutableListOf<RadarFrame>()
-        resp.radar?.past.orEmpty().takeLast(8).forEach { dto ->
-            val path = dto.path ?: return@forEach
-            val time = dto.time ?: return@forEach
-            doppler.add(
-                RadarFrame(
-                    timestampSec = time,
-                    tileUrlTemplate = "$host$path/256/{z}/{x}/{y}/4/1_1.png",
-                    isNowcast = false,
-                    isSatellite = false
-                )
-            )
+    private fun buildArchivedRadarFrames(): RadarLoopBundle {
+        // IEM archive mosaics use UTC timestamps on five-minute boundaries.
+        // Allow ten minutes for publication; missing tiles must not be treated as clear skies.
+        val latest = (System.currentTimeMillis() / 300000L) * 300L - 600L
+        val formatter = SimpleDateFormat("yyyyMMddHHmm", Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
         }
-        resp.radar?.nowcast.orEmpty().take(3).forEach { dto ->
-            val path = dto.path ?: return@forEach
-            val time = dto.time ?: return@forEach
-            doppler.add(
-                RadarFrame(
-                    timestampSec = time,
-                    tileUrlTemplate = "$host$path/256/{z}/{x}/{y}/4/1_1.png",
-                    isNowcast = true,
-                    isSatellite = false
-                )
-            )
-        }
-        val satellite = resp.satellite?.infrared.orEmpty().takeLast(8).mapNotNull { dto ->
-            val path = dto.path ?: return@mapNotNull null
-            val time = dto.time ?: return@mapNotNull null
+        val frames = (8 downTo 0).map { offset ->
+            val timestamp = latest - offset * 300L
+            val stamp = formatter.format(java.util.Date(timestamp * 1000L))
             RadarFrame(
-                timestampSec = time,
-                tileUrlTemplate = "$host$path/256/{z}/{x}/{y}/0/0_0.png",
+                timestampSec = timestamp,
+                tileUrlTemplate = "https://mesonet.agron.iastate.edu/c/tile.py/1.0.0/ridge::USCOMP-N0Q-$stamp/{z}/{x}/{y}.png",
                 isNowcast = false,
-                isSatellite = true
+                isSatellite = false
             )
         }
-        return RadarLoopBundle(dopplerFrames = doppler, satelliteFrames = satellite)
+        return RadarLoopBundle(frames, emptyList())
     }
 
     private fun parseNwsAlertsGeoJson(rawJson: String): List<StormAlert> {
