@@ -64,4 +64,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "alpha-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" STRMCHSR.apk --target "$GITHUB_SHA" --title "STRMCHSR Alpha ${GITHUB_RUN_NUMBER}" --prerelease --notes "Experimental debug APK. Without a persistent signing key, subsequent builds may require uninstalling the previous version."
+          set -euo pipefail
+          BADGING="$("$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging STRMCHSR.apk)"
+          VERSION_NAME="$(printf '%s\n' "$BADGING" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p")"
+          VERSION_CODE="$(printf '%s\n' "$BADGING" | sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p")"
+          test -n "$VERSION_NAME"
+          [[ "$VERSION_CODE" =~ ^[0-9]+$ ]]
+          gh release create "alpha-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" STRMCHSR.apk --target "$GITHUB_SHA" --title "STRMCHSR ${VERSION_NAME}" --prerelease --notes "Experimental APK. Android versionCode: ${VERSION_CODE}. Radar playback and fixed home location repairs."
