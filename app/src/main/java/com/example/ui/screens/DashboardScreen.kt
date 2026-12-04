@@ -209,7 +209,7 @@ fun DashboardScreen(
                         ) {
                             Icon(
                                 imageVector = if (searchExpanded) Icons.Default.Close else Icons.Default.Search,
-                                contentDescription = "Search monitoring sector",
+                                contentDescription = "Set fixed home location",
                                 tint = FrostWhite
                             )
                         }
