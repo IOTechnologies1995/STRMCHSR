@@ -190,6 +190,8 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
                 val gps = locationProvider.fetchCurrentLocation()
                 if (gps != null) {
                     prefsRepository.setSavedLocation(gps.latitude, gps.longitude, gps.label, useGps = true)
+                    _uiState.update { it.copy(radarCenterLat = gps.latitude, radarCenterLon = gps.longitude) }
+                    radioPlayer.selectStation(NoaaRadioDirectory.nearestStation(gps.latitude, gps.longitude), autoPlay = false)
                     refreshTelemetry(gps.latitude, gps.longitude, gps.label)
                     return@launch
                 }
@@ -247,6 +249,7 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
 
             val doppler = if (prefs.offlineModeOnly) emptyList() else result.radarBundle?.dopplerFrames.orEmpty()
             val sat = result.radarBundle?.satelliteFrames.orEmpty()
+            radarLoopJob?.cancel()
 
             _uiState.update { state ->
                 val nextFrames = when (state.activeRadarLayer) {
@@ -260,6 +263,7 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
                     dopplerFrames = doppler,
                     satelliteFrames = sat,
                     activeFrameIndex = (nextFrames.size - 1).coerceAtLeast(0),
+                    isRadarLoopPlaying = false,
                     isRefreshing = false,
                     isSplashFinished = true,
                     splashProgress = 1f,
@@ -310,7 +314,7 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
         searchJob = viewModelScope.launch {
             delay(320)
             _uiState.update { it.copy(isSearchingCity = true) }
-            val results = repository.searchCities(query)
+            val results = repository.searchCities(query.substringBefore(',').trim())
             _uiState.update { it.copy(citySearchResults = results, isSearchingCity = false) }
         }
     }
