@@ -173,7 +173,7 @@ fun RadarScreen(
                 }
             }
 
-            Text("© OpenStreetMap contributors, © CARTO", style = MaterialTheme.typography.labelSmall, color = MistSilver)
+            Text("© OpenStreetMap contributors, © CARTO • Radar: Iowa Environmental Mesonet", style = MaterialTheme.typography.labelSmall, color = MistSilver)
             Text("Experimental radar • Verify severe weather with official NWS alerts", style = MaterialTheme.typography.labelSmall, color = MistSilver)
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -337,6 +337,7 @@ fun RadarScreen(
                 ) {
                     IconButton(
                         onClick = onToggleLoop,
+                        enabled = frames.size > 1,
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
@@ -360,11 +361,11 @@ fun RadarScreen(
                             Text(
                                 text = when {
                                     currentFrame != null -> {
-                                        val tag = if (currentFrame.isNowcast) "NOWCAST" else "RADAR"
+                                        val tag = "ARCHIVE TIME"
                                         "$tag • ${WeatherFormatters.formatRadarTimestamp(currentFrame.timestampSec)}"
                                     }
-                                    state.activeRadarLayer == RadarOverlayLayer.GOES_SATELLITE -> "GOES-EAST IR • LIVE SNAPSHOT"
-                                    else -> "NOAA NEXRAD • LIVE COMPOSITE"
+                                    state.activeRadarLayer == RadarOverlayLayer.GOES_SATELLITE -> "GOES-EAST IR • SNAPSHOT ONLY"
+                                    else -> "NOAA NEXRAD • HISTORY UNAVAILABLE"
                                 },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = FrostWhite

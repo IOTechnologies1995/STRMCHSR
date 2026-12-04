@@ -85,8 +85,8 @@ data class StrmchsrUiState(
 
     val activeFramesForLayer: List<RadarFrame>
         get() = when (activeRadarLayer) {
-            RadarOverlayLayer.RAINVIEWER_DOPPLER -> dopplerFrames
-            RadarOverlayLayer.RAINVIEWER_SATELLITE -> satelliteFrames
+            RadarOverlayLayer.NEXRAD_NOAA -> dopplerFrames
+            RadarOverlayLayer.GOES_SATELLITE -> satelliteFrames
             else -> emptyList()
         }
 
@@ -186,10 +186,12 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
             val nearestStation = NoaaRadioDirectory.nearestStation(prefs.savedLat, prefs.savedLon)
             radioPlayer.selectStation(nearestStation, autoPlay = false)
 
-            if (locationProvider.hasLocationPermission() && !prefs.offlineModeOnly) {
+            if (prefs.useGpsLocation && locationProvider.hasLocationPermission() && !prefs.offlineModeOnly) {
                 val gps = locationProvider.fetchCurrentLocation()
                 if (gps != null) {
                     prefsRepository.setSavedLocation(gps.latitude, gps.longitude, gps.label, useGps = true)
+                    _uiState.update { it.copy(radarCenterLat = gps.latitude, radarCenterLon = gps.longitude) }
+                    radioPlayer.selectStation(NoaaRadioDirectory.nearestStation(gps.latitude, gps.longitude), autoPlay = false)
                     refreshTelemetry(gps.latitude, gps.longitude, gps.label)
                     return@launch
                 }
@@ -245,21 +247,23 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
             val prefs = prefsRepository.getCurrentPreferences()
             val result = repository.refreshAll(lat, lon, locationName, prefs)
 
-            val doppler = result.radarBundle?.dopplerFrames.orEmpty()
+            val doppler = if (prefs.offlineModeOnly) emptyList() else result.radarBundle?.dopplerFrames.orEmpty()
             val sat = result.radarBundle?.satelliteFrames.orEmpty()
+            radarLoopJob?.cancel()
 
             _uiState.update { state ->
                 val nextFrames = when (state.activeRadarLayer) {
-                    RadarOverlayLayer.RAINVIEWER_DOPPLER -> doppler
-                    RadarOverlayLayer.RAINVIEWER_SATELLITE -> sat
+                    RadarOverlayLayer.NEXRAD_NOAA -> doppler
+                    RadarOverlayLayer.GOES_SATELLITE -> sat
                     else -> emptyList()
                 }
                 state.copy(
                     telemetry = result.telemetry,
                     allAlerts = result.alerts,
-                    dopplerFrames = if (doppler.isNotEmpty()) doppler else state.dopplerFrames,
-                    satelliteFrames = if (sat.isNotEmpty()) sat else state.satelliteFrames,
+                    dopplerFrames = doppler,
+                    satelliteFrames = sat,
                     activeFrameIndex = (nextFrames.size - 1).coerceAtLeast(0),
+                    isRadarLoopPlaying = false,
                     isRefreshing = false,
                     isSplashFinished = true,
                     splashProgress = 1f,
@@ -310,7 +314,7 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
         searchJob = viewModelScope.launch {
             delay(320)
             _uiState.update { it.copy(isSearchingCity = true) }
-            val results = repository.searchCities(query)
+            val results = repository.searchCities(query.substringBefore(',').trim())
             _uiState.update { it.copy(citySearchResults = results, isSearchingCity = false) }
         }
     }
@@ -344,15 +348,16 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
             prefsRepository.setPreferredRadarLayer(layer)
         }
         _uiState.update { state ->
+            radarLoopJob?.cancel()
             val frames = when (layer) {
-                RadarOverlayLayer.RAINVIEWER_DOPPLER -> state.dopplerFrames
-                RadarOverlayLayer.RAINVIEWER_SATELLITE -> state.satelliteFrames
+                RadarOverlayLayer.NEXRAD_NOAA -> state.dopplerFrames
+                RadarOverlayLayer.GOES_SATELLITE -> state.satelliteFrames
                 else -> emptyList()
             }
             state.copy(
                 activeRadarLayer = layer,
                 activeFrameIndex = (frames.size - 1).coerceAtLeast(0),
-                isRadarLoopPlaying = if (frames.isEmpty()) false else state.isRadarLoopPlaying
+                isRadarLoopPlaying = false
             )
         }
     }
@@ -360,7 +365,8 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
     fun toggleRadarLoop() {
         val current = _uiState.value
         val frames = current.activeFramesForLayer
-        if (frames.isEmpty()) {
+        if (frames.size < 2) {
+            _uiState.update { it.copy(statusBanner = "Historical imagery unavailable for this layer") }
             return
         }
         val shouldPlay = !_uiState.value.isRadarLoopPlaying
@@ -369,7 +375,7 @@ class StrmchsrViewModel(application: Application) : AndroidViewModel(application
         if (shouldPlay) {
             radarLoopJob = viewModelScope.launch {
                 while (isActive) {
-                    delay(700L)
+                    delay(1800L)
                     val list = _uiState.value.activeFramesForLayer
                     if (list.isNotEmpty()) {
                         _uiState.update { st ->

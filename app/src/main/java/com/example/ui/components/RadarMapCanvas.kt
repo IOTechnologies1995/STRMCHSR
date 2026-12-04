@@ -2,6 +2,8 @@ package com.example.ui.components
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -90,7 +92,7 @@ fun InteractiveRadarMapCanvas(
         val maxTileIndex = (1 shl zoom) - 1
 
         val overlayKeyPrefix = when (activeLayer) {
-            RadarOverlayLayer.NEXRAD_NOAA -> OfflineTileManager.LAYER_NEXRAD
+            RadarOverlayLayer.NEXRAD_NOAA -> activeFrame?.let { "nexrad_archive_${it.timestampSec}" } ?: OfflineTileManager.LAYER_NEXRAD
             RadarOverlayLayer.GOES_SATELLITE -> OfflineTileManager.LAYER_GOES_IR
             RadarOverlayLayer.RAINVIEWER_DOPPLER -> "rv_rad_${activeFrame?.timestampSec ?: 0}"
             RadarOverlayLayer.RAINVIEWER_SATELLITE -> "rv_sat_${activeFrame?.timestampSec ?: 0}"
@@ -131,7 +133,7 @@ fun InteractiveRadarMapCanvas(
                 if (!overlayTiles.containsKey(ovKey)) {
                     launch {
                         val overlayUrl = when (activeLayer) {
-                            RadarOverlayLayer.NEXRAD_NOAA -> OfflineTileManager.noaaNexradUrl(zoom, tx, ty)
+                            RadarOverlayLayer.NEXRAD_NOAA -> activeFrame?.tileUrlTemplate?.replace("{z}", zoom.toString())?.replace("{x}", tx.toString())?.replace("{y}", ty.toString()) ?: OfflineTileManager.noaaNexradUrl(zoom, tx, ty)
                             RadarOverlayLayer.GOES_SATELLITE -> OfflineTileManager.noaaGoesIrUrl(zoom, tx, ty)
                             RadarOverlayLayer.RAINVIEWER_DOPPLER,
                             RadarOverlayLayer.RAINVIEWER_SATELLITE -> {
@@ -142,10 +144,10 @@ fun InteractiveRadarMapCanvas(
                                     ?: OfflineTileManager.noaaNexradUrl(zoom, tx, ty)
                             }
                         }
-                        val persist = activeLayer == RadarOverlayLayer.NEXRAD_NOAA ||
-                            activeLayer == RadarOverlayLayer.GOES_SATELLITE
+                        val persist = activeFrame == null && (activeLayer == RadarOverlayLayer.NEXRAD_NOAA ||
+                            activeLayer == RadarOverlayLayer.GOES_SATELLITE)
                         val diskLayer = when (activeLayer) {
-                            RadarOverlayLayer.NEXRAD_NOAA -> OfflineTileManager.LAYER_NEXRAD
+                            RadarOverlayLayer.NEXRAD_NOAA -> overlayKeyPrefix
                             RadarOverlayLayer.GOES_SATELLITE -> OfflineTileManager.LAYER_GOES_IR
                             else -> overlayKeyPrefix
                         }
@@ -178,6 +180,13 @@ fun InteractiveRadarMapCanvas(
             return Offset(sx, sy)
         }
 
+        val missingOverlay = ( -halfCols..halfCols ).any { dx ->
+            (-halfRows..halfRows).any { dy ->
+                val ty = baseY + dy
+                val tx = SlippyTileMath.wrapTileX(baseX + dx, zoom)
+                ty in 0..maxTileIndex && !overlayTiles.containsKey("$overlayKeyPrefix/$zoom/$tx/$ty")
+            }
+        }
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
@@ -355,6 +364,9 @@ fun InteractiveRadarMapCanvas(
                 radius = 3.2f,
                 center = userScreen
             )
+        }
+        if (missingOverlay) {
+            Text("Radar tiles loading or unavailable", color = FrostWhite, modifier = Modifier.align(Alignment.Center))
         }
     }
 }
