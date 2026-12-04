@@ -1,7 +1,7 @@
 name: Build STRMCHSR APK
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "development/radar-home-repair"]
   workflow_dispatch:
 permissions:
   contents: write
