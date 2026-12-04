@@ -2,6 +2,8 @@ package com.example.ui.components
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -178,6 +180,13 @@ fun InteractiveRadarMapCanvas(
             return Offset(sx, sy)
         }
 
+        val missingOverlay = ( -halfCols..halfCols ).any { dx ->
+            (-halfRows..halfRows).any { dy ->
+                val ty = baseY + dy
+                val tx = SlippyTileMath.wrapTileX(baseX + dx, zoom)
+                ty in 0..maxTileIndex && !overlayTiles.containsKey("$overlayKeyPrefix/$zoom/$tx/$ty")
+            }
+        }
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
@@ -355,6 +364,9 @@ fun InteractiveRadarMapCanvas(
                 radius = 3.2f,
                 center = userScreen
             )
+        }
+        if (missingOverlay) {
+            Text("Radar tiles loading or unavailable", color = FrostWhite, modifier = Modifier.align(Alignment.Center))
         }
     }
 }
