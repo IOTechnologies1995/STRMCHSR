@@ -178,6 +178,11 @@ fun DashboardScreen(
                                 }
                             }
                             Text(
+                                text = if (state.preferences.useGpsLocation) "GPS • last saved: ${state.preferences.savedLocationName}" else "HOME • ${state.preferences.savedLocationName}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = primaryAccent
+                            )
+                            Text(
                                 text = "NEXRAD ${tel.radarStation} • ${String.format(Locale.US, "%.2f°, %.2f°", tel.latitude, tel.longitude)} • ${WeatherFormatters.formatEpochTime(tel.updatedAtMillis)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = CloudMuted,
@@ -252,7 +257,7 @@ fun DashboardScreen(
                                 onValueChange = onSearchQueryChange,
                                 placeholder = {
                                     Text(
-                                        "Jump to storm sector (e.g. Moore, OK or Miami, FL)",
+                                        "Search home city (e.g. Seymour)",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = CloudMuted
                                     )
@@ -270,6 +275,11 @@ fun DashboardScreen(
                                     cursorColor = DopplerCyan
                                 )
                             )
+                            if (state.isSearchingCity) {
+                                Text("Searching cities...", color = MistSilver)
+                            } else if (state.citySearchQuery.trim().length >= 2 && state.citySearchResults.isEmpty()) {
+                                Text("No matching cities yet. Try the city name only.", color = MistSilver)
+                            }
                             if (state.citySearchResults.isNotEmpty()) {
                                 Spacer(modifier = Modifier.height(6.dp))
                                 state.citySearchResults.take(5).forEach { city ->
@@ -292,7 +302,7 @@ fun DashboardScreen(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = city.displayTitle,
+                                            text = "Set home: ${city.displayTitle}",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = FrostWhite,
                                             modifier = Modifier.weight(1f)
