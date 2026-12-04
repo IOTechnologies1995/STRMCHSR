@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.strmchsr.kxmvqr"
     minSdk = 24
     targetSdk = 36
-    versionCode = 2
-    versionName = "1.1"
+    versionCode = 3
+    versionName = "1.2"
 
     val cartoKey = System.getenv("CARTO_API_KEY") ?: ""
     require(cartoKey.matches(Regex("[A-Za-z0-9._~-]*"))) { "Invalid CARTO key format" }
